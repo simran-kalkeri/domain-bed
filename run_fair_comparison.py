@@ -76,7 +76,7 @@ DCSAM_CFG_V4 = {"algorithm": "DCSAM", "steps": 5000,
                 "tag": "_v4", "label": "DCSAM(v4-SAM)"}
 # v5: canonical SAM — SGD+momentum at lr=1e-3 (the SAM paper setting)
 # Adam lr=5e-5 != SGD lr=5e-5. Proper SGD fine-tuning needs lr~1e-3.
-# Expected: ~82-84%, beats ERM++ (82.45%)
+# Target: beat ERM++ (84.11% avg on PACS in the reported results; see README)
 DCSAM_CFG_V5 = {"algorithm": "DCSAM", "steps": 5000,
                 "hparams": {**SHARED_HPARAMS, "rho": 0.05,
                             "lambda_feat": 0.0, "lambda_var": 0.0,
