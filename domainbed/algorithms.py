@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.autograd as autograd
-from domainbed.sam import SAM
+from domainbed.sam import SAM as SAMOptimizer
 
 import copy
 import numpy as np
@@ -25,6 +25,7 @@ from domainbed.lib.misc import (
 
 ALGORITHMS = [
     'ERM',
+    'SAM',
     "AugSAM",
     'DCSAM',
     'ERMPlusPlus',
@@ -2567,7 +2568,7 @@ class AugSAM(ERM):
 
         base_optimizer = torch.optim.Adam
 
-        self.optimizer = SAM(
+        self.optimizer = SAMOptimizer(
             self.network.parameters(),
             base_optimizer,
             lr=hparams["lr"],
@@ -2630,171 +2631,115 @@ class AugSAM(ERM):
         }
 
 
-class DCSAM(ERM):
+def sam_update(optimizer, loss_fn):
     """
-    Domain-Consistent SAM (DC-SAM)
+    One Sharpness-Aware Minimization step (Foret et al., 2021).
 
-    Motivation
-    ----------
-    Vanilla SAM computes a single global perturbation direction using gradients
-    pooled from all domains. In multi-domain training, high-loss ("hard") domains
-    dominate the gradient norm, so the perturbation budget is wasted on them and
-    easy domains receive almost no flatness regularisation. DC-SAM corrects this
-    by computing per-domain gradient directions and averaging them before the SAM
-    ascent step — ensuring every domain contributes equally to the perturbation.
+    loss_fn() runs a forward pass and returns (loss, stats). It is called
+    twice: once at the current weights w, to get the ascent direction, and
+    once at the perturbed weights w + e, where e = rho * g / ||g||. The
+    gradient from the second call is then applied to the original weights w.
+    Returns the stats of the first call (the loss at w).
+    """
+    optimizer.zero_grad()
+    loss, stats = loss_fn()
+    loss.backward()
+    optimizer.first_step(zero_grad=True)
+    loss_fn()[0].backward()
+    optimizer.second_step(zero_grad=True)
+    return stats
 
-    Additionally, the consistency term operates at the **feature level** (MSE on
-    the featurizer output) rather than the output level, and uses
-    MixStyle-inspired augmentation (channel-wise feature-statistics swap between
-    two randomly paired domains) to generate meaningful cross-domain perturbations.
-    A VREx-style domain-variance penalty is also added to penalise solutions that
-    work well on average but fail on individual domains.
 
-    Total loss
-    ----------
-    L = CE(f(x), y)  +  λ_feat * ||φ(x) - φ(aug(x))||²  +  λ_var * Var_d[CE_d]
+class SAM(ERM):
+    """
+    Sharpness-Aware Minimization (Foret et al., 2021) on the ERM loss.
 
-    where φ is the featurizer and aug(x) is the feature-statistics-perturbed view.
+    Same network, loss and base optimizer (Adam) as ERM; only the update rule
+    differs. Each step costs two forward/backward passes instead of one.
 
-    Parameters (hparams)
-    ----------
-    rho        : SAM perturbation radius (default 0.05)
-    lambda_feat: weight for feature consistency loss (default 1.0)
-    lambda_var : weight for domain-variance penalty  (default 1.0)
+    hparams: rho (perturbation radius), plus ERM's lr and weight_decay.
     """
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
         super().__init__(input_shape, num_classes, num_domains, hparams)
+        self.optimizer = SAMOptimizer(
+            self.network.parameters(),
+            torch.optim.Adam,
+            rho=self.hparams["rho"],
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams["weight_decay"],
+        )
 
-        self.rho         = hparams.get("rho",         0.05)
-        self.lambda_feat  = hparams.get("lambda_feat", 0.0)
-        self.lambda_var   = hparams.get("lambda_var",  0.0)
-        use_sgd           = hparams.get("sam_sgd",     False)
-
-        if use_sgd:
-            # Canonical SAM (Foret et al. 2021) uses SGD+momentum.
-            # For fine-tuning pretrained ResNets, lr=1e-3 is appropriate
-            # (Adam's lr=5e-5 is NOT equivalent for SGD).
-            sgd_lr = hparams.get("sgd_lr", 1e-3)
-            self.optimizer = SAM(
-                self.network.parameters(),
-                torch.optim.SGD,
-                lr=sgd_lr,
-                momentum=0.9,
-                weight_decay=hparams["weight_decay"],
-                rho=self.rho,
-            )
-        else:
-            # Adam-SAM: faster convergence, used as fallback.
-            self.optimizer = SAM(
-                self.network.parameters(),
-                torch.optim.Adam,
-                lr=hparams["lr"],
-                weight_decay=hparams["weight_decay"],
-                rho=self.rho,
-            )
-
-    # ──────────────────────────────────────────────────────────────────
-    # CORAL loss: align second-order feature statistics across domains.
-    # Deep CORAL (Sun & Saenko 2016) minimises the Frobenius distance
-    # between domain covariance matrices.  Here we compute it jointly
-    # over all domain pairs from a SINGLE shared forward pass —
-    # no extra network calls needed.
-    # ──────────────────────────────────────────────────────────────────
-    def _coral_loss(self, domain_feats):
-        """
-        Compute pairwise CORAL loss over a list of per-domain feature tensors.
-        All tensors must come from the same forward pass (shared computation graph).
-        """
-        n = len(domain_feats)
-        if n < 2:
-            return torch.tensor(0.0, device=domain_feats[0].device)
-
-        d     = domain_feats[0].size(1)
-        total = torch.tensor(0.0, device=domain_feats[0].device)
-        count = 0
-
-        for i in range(n):
-            for j in range(i + 1, n):
-                fi = domain_feats[i] - domain_feats[i].mean(0, keepdim=True)
-                fj = domain_feats[j] - domain_feats[j].mean(0, keepdim=True)
-
-                ni = max(fi.size(0) - 1, 1)
-                nj = max(fj.size(0) - 1, 1)
-
-                # Covariance matrices  (d × d)
-                ci = fi.t().mm(fi) / ni
-                cj = fj.t().mm(fj) / nj
-
-                total = total + (ci - cj).norm(p='fro') ** 2
-                count += 1
-
-        # Normalise by 4d² (standard CORAL scaling)
-        return total / (count * 4 * d * d)
-
-    # ──────────────────────────────────────────────────────────────────
-    # DC-SAM objective: one forward pass, two contributions.
-    #
-    # (1) Domain-balanced CE — compute CE per domain from the shared
-    #     logit tensor, then average.  This ensures each domain has
-    #     equal influence on the SAM perturbation direction, preventing
-    #     high-loss domains from monopolising the sharpness search.
-    #
-    # (2) CORAL alignment — penalise covariance mismatch between domain
-    #     feature tensors.  Evaluated at the SAM-perturbed weights this
-    #     encourages a flat minimum that is *also* domain-invariant.
-    # ──────────────────────────────────────────────────────────────────
-    def _compute_dc_loss(self, all_x, minibatches):
-        """
-        Single forward pass → domain-balanced CE + CORAL consistency.
-        Returns (total_loss, ce_loss, coral_loss).
-        """
-        # One combined forward pass — feats and logits sliced by domain below
-        feats  = self.featurizer(all_x)
-        logits = self.classifier(feats)
-
-        domain_ce_losses = []
-        domain_feat_list = []
-        idx = 0
-        for x_d, y_d in minibatches:
-            size  = x_d.size(0)
-            logits_d = logits[idx : idx + size]
-            feats_d  = feats [idx : idx + size]
-            domain_ce_losses.append(F.cross_entropy(logits_d, y_d))
-            domain_feat_list.append(feats_d)
-            idx += size
-
-        # (1) Domain-balanced CE: average loss across domains
-        balanced_ce = torch.stack(domain_ce_losses).mean()
-
-        # (2) CORAL feature alignment
-        coral = self._coral_loss(domain_feat_list) if self.lambda_feat > 0 else \
-                torch.tensor(0.0, device=all_x.device)
-
-        total = balanced_ce + self.lambda_feat * coral
-        return total, balanced_ce, coral
+    def _loss(self, minibatches):
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+        loss = F.cross_entropy(self.predict(all_x), all_y)
+        return loss, {"loss": loss.item()}
 
     def update(self, minibatches, unlabeled=None):
-        all_x = torch.cat([x for x, _ in minibatches])
+        return sam_update(self.optimizer, lambda: self._loss(minibatches))
 
-        # ── SAM FIRST PASS ─────────────────────────────────────────────
-        # Domain-balanced gradient → perturbation direction treats every
-        # domain equally (not dominated by the highest-loss domain).
-        self.optimizer.zero_grad()
-        loss1, ce1, coral1 = self._compute_dc_loss(all_x, minibatches)
-        loss1.backward()
-        self.optimizer.first_step(zero_grad=True)
 
-        # ── SAM SECOND PASS ────────────────────────────────────────────
-        # Evaluate the DC objective at perturbed weights θ + ε.
-        # CORAL at this point encourages domain-invariance at the flat
-        # minimum, not just at the original weights.
-        loss2, ce2, coral2 = self._compute_dc_loss(all_x, minibatches)
-        loss2.backward()
-        self.optimizer.second_step(zero_grad=True)
+class DCSAM(AbstractMMD):
+    """
+    DC-SAM: the CORAL objective, minimised with SAM.
 
-        return {
-            "loss":       loss1.item(),
-            "ce_loss":    ce1.item(),
-            "coral_loss": coral1.item(),
-        }
+    The loss is exactly DomainBed's CORAL loss (class CORAL above):
+
+        L(w) = mean_d CE_d(w) + mmd_gamma * mean_{d<d'} D(phi_d, phi_d')
+
+    where CE_d is the cross-entropy on training domain d, phi_d the
+    featurizer output for domain d, and D the CORAL distance (squared
+    difference of feature means plus squared difference of feature
+    covariances, see AbstractMMD.mmd). Instead of Adam on L(w), DC-SAM takes
+    a SAM step: it moves to w + e along the gradient of L, computes the
+    gradient of L there, and applies it at w. So both the classification
+    loss and the domain-alignment penalty are evaluated at the perturbed
+    weights, which asks for a minimum that is flat *and* domain-aligned.
+
+    Notes:
+    - With DomainBed's loaders every domain has the same batch size, so
+      mean_d CE_d equals the pooled cross-entropy that ERM uses. There is no
+      extra domain re-weighting.
+    - Setting mmd_gamma = 0 recovers SAM (up to doing one forward pass per
+      domain instead of one pooled pass, which only matters for BatchNorm).
+    - Each step costs two forward/backward passes, like SAM.
+
+    hparams: rho (SAM radius), mmd_gamma (CORAL weight), lr, weight_decay.
+    """
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super().__init__(input_shape, num_classes, num_domains, hparams,
+                         gaussian=False)
+        self.optimizer = SAMOptimizer(
+            self.network.parameters(),
+            torch.optim.Adam,
+            rho=self.hparams["rho"],
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams["weight_decay"],
+        )
+
+    def _loss(self, minibatches):
+        # Same computation as AbstractMMD.update.
+        nmb = len(minibatches)
+        features = [self.featurizer(xi) for xi, _ in minibatches]
+        classifs = [self.classifier(fi) for fi in features]
+        targets = [yi for _, yi in minibatches]
+
+        objective = 0
+        penalty = 0
+        for i in range(nmb):
+            objective += F.cross_entropy(classifs[i], targets[i])
+            for j in range(i + 1, nmb):
+                penalty += self.mmd(features[i], features[j])
+        objective /= nmb
+        if nmb > 1:
+            penalty /= (nmb * (nmb - 1) / 2)
+
+        loss = objective + self.hparams["mmd_gamma"] * penalty
+        if torch.is_tensor(penalty):
+            penalty = penalty.item()
+        return loss, {"loss": objective.item(), "penalty": penalty}
+
+    def update(self, minibatches, unlabeled=None):
+        return sam_update(self.optimizer, lambda: self._loss(minibatches))

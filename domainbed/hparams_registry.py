@@ -28,13 +28,12 @@ def _hparams(algorithm, dataset, random_seed):
     # Unconditional hparam definitions.
 
     _hparam('data_augmentation', True, lambda r: True)
-    # AugSAM uses ResNet18 by default: SAM runs 2 forward passes per step,
-    # doubling memory vs ERM — ResNet50 will OOM on CPU with 8GB RAM.
-    # DCSAM also uses ResNet18 for the same reason (2 forward passes + per-domain loops).
-    _hparam('resnet18', algorithm in ('AugSAM', 'DCSAM'), lambda r: algorithm in ('AugSAM', 'DCSAM'))
-    # Disable AugMix for AugSAM/DCSAM: they provide their own augmentation and
-    # timm.create_model('resnet50.ram_in1k') requires a network download.
-    _hparam('resnet50_augmix', algorithm not in ('AugSAM', 'DCSAM'), lambda r: algorithm not in ('AugSAM', 'DCSAM'))
+    # AugSAM defaults to ResNet-18 without AugMix weights (it was developed on
+    # CPU). Every other algorithm, including SAM and DCSAM, uses the DomainBed
+    # defaults; the comparison script (run_comparison.py) overrides the
+    # backbone to ResNet-18 for all algorithms alike.
+    _hparam('resnet18', algorithm == 'AugSAM', lambda r: algorithm == 'AugSAM')
+    _hparam('resnet50_augmix', algorithm != 'AugSAM', lambda r: algorithm != 'AugSAM')
     _hparam('dinov2', False, lambda r: False)
     _hparam('vit', False, lambda r: False)
     _hparam('vit_attn_tune', False, lambda r: False)
@@ -121,13 +120,15 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('lambda_cons', 1.0, lambda r: r.choice([0.1, 1.0, 5.0]))
         _hparam('rho', 0.05, lambda r: r.choice([0.01, 0.05, 0.1]))
 
-    elif algorithm == "DCSAM":
+    elif algorithm == "SAM":
         # SAM perturbation radius
-        _hparam('rho',         0.05, lambda r: r.choice([0.01, 0.05, 0.1]))
-        # Feature-level consistency loss weight
-        _hparam('lambda_feat', 1.0,  lambda r: r.choice([0.1, 0.5, 1.0, 2.0]))
-        # Domain-variance (VREx-style) penalty weight
-        _hparam('lambda_var',  1.0,  lambda r: r.choice([0.1, 0.5, 1.0, 2.0]))
+        _hparam('rho', 0.05, lambda r: r.choice([0.01, 0.02, 0.05, 0.1]))
+
+    elif algorithm == "DCSAM":
+        # SAM perturbation radius (same default and range as SAM)
+        _hparam('rho', 0.05, lambda r: r.choice([0.01, 0.02, 0.05, 0.1]))
+        # CORAL penalty weight (same default and range as CORAL)
+        _hparam('mmd_gamma', 1., lambda r: 10**r.uniform(-1, 1))
 
     elif algorithm == "SD":
         _hparam('sd_reg', 0.1, lambda r: 10**r.uniform(-5, -1))
@@ -245,8 +246,8 @@ def _hparams(algorithm, dataset, random_seed):
             _hparam('batch_size', 40, lambda r: int(r.uniform(30, 60)))
         else:
             _hparam('batch_size', 88, lambda r: int(r.uniform(70, 100)))
-    elif algorithm in ('AugSAM', 'DCSAM'):
-        # Both run 2 forward passes per step — cut batch size to avoid OOM on CPU.
+    elif algorithm == 'AugSAM':
+        # AugSAM was developed on CPU; it keeps a smaller batch.
         _hparam('batch_size', 16, lambda r: int(2**r.uniform(3, 4)))
     elif dataset == 'DomainNet':
         _hparam('batch_size', 32, lambda r: int(2**r.uniform(3, 5)))
