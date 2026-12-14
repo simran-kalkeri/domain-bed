@@ -54,7 +54,10 @@ def num_environments(dataset_name):
 class MultipleDomainDataset:
     N_STEPS = 5001           # Default, subclasses may override
     CHECKPOINT_FREQ = 100    # Default, subclasses may override
-    N_WORKERS = 0            # Default, subclasses may override
+    # Data-loader worker processes. 0 (load in the main process) suits a
+    # laptop CPU; set DOMAINBED_NUM_WORKERS on a GPU machine. Affects speed
+    # and the random augmentation stream, not the method.
+    N_WORKERS = int(os.environ.get("DOMAINBED_NUM_WORKERS", 0))
     ENVIRONMENTS = None      # Subclasses should override
     INPUT_SHAPE = None       # Subclasses should override
 

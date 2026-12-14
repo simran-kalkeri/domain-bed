@@ -47,3 +47,6 @@ Thumbs.db
 *.egg-info/
 dist/
 build/
+# Comparison sweeps and Kaggle downloads (committed results live in results/)
+sweeps/
+kaggle_runs/
