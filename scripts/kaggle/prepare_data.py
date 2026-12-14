@@ -57,7 +57,7 @@ def _resize_one(job):
         w, h = im.size
         if min(w, h) <= short:
             if not os.path.exists(dst):
-                os.symlink(src, dst)
+                os.symlink(os.path.abspath(src), dst)
             return 0
         scale = short / min(w, h)
         im = im.convert("RGB").resize(
@@ -120,7 +120,7 @@ def main():
             for d in expected:
                 link = os.path.join(dest, d)
                 if not os.path.exists(link):
-                    os.symlink(os.path.join(chosen, d), link)
+                    os.symlink(os.path.abspath(os.path.join(chosen, d)), link)
         print(f"{name}: ready at {dest} ({sum(expected.values())} images)")
     sys.exit(0 if ok else 1)
 
