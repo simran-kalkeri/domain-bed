@@ -97,6 +97,9 @@ def push(job: str, ref: str, commands: list[str], datasets: list[str], kdir: Pat
     }, indent=2), encoding="utf-8")
     r = kaggle("kernels", "push", "-p", str(kdir))
     print(r.stdout.strip())
+    if "error" in r.stdout.lower():
+        # e.g. "Maximum batch GPU session count of 2 reached": nothing was queued.
+        raise SystemExit("kernel push was refused; not waiting")
     return kernel_id
 
 

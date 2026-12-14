@@ -49,6 +49,10 @@ if __name__ == "__main__":
         help="For domain adaptation, % of test to use unlabeled for training.")
     parser.add_argument('--skip_model_save', action='store_true')
     parser.add_argument('--save_model_every_checkpoint', action='store_true')
+    parser.add_argument('--skip_train_in_eval', action='store_true',
+        help="Don't evaluate the training domains' in-splits (training "
+        "accuracy). Training-domain-validation and oracle model selection "
+        "don't use them; this roughly halves evaluation time.")
     args = parser.parse_args()
 
     # If we ever want to implement checkpointing, just persist these values
@@ -230,6 +234,9 @@ if __name__ == "__main__":
 
             evals = zip(eval_loader_names, eval_loaders, eval_weights)
             for name, loader, weights in evals:
+                if (args.skip_train_in_eval and name.endswith('_in') and
+                        int(name[3:-3]) not in args.test_envs):
+                    continue
                 print(f"Evaluating on {name}...", flush=True)
                 acc = misc.accuracy(algorithm, loader, weights, device)
                 print(f"Finished {name}. Accuracy: {acc}", flush=True)

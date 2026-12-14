@@ -6,6 +6,7 @@ JOB = {...} line with the git ref and the commands to run. The kernel:
   1. clones the public repo at that ref (outside /kaggle/working)
   2. installs the few packages Kaggle's image lacks (keeps its torch)
   3. links PACS / VLCS from the attached Kaggle datasets into /kaggle/tmp/data
+     (images with a shorter side over 256 px are stored downscaled)
   4. runs each command from the repo root, logging to /kaggle/working/out
 Everything under /kaggle/working/out is downloaded afterwards.
 """
@@ -55,6 +56,7 @@ def main():
        "print(torch.__version__, torchvision.__version__)'",
        log=setup_log, check=False)
     sh(f"{sys.executable} scripts/kaggle/prepare_data.py --data_dir {DATA} "
+       f"--resize_short_side {JOB.get('resize_short_side', 256)} "
        + " ".join(DATASETS), cwd=SRC, log=setup_log)
 
     results = []

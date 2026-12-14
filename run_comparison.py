@@ -7,9 +7,10 @@ settings, leave-one-domain-out, over several trial seeds.
 Every run gets the same backbone, batch size, learning rate and step count
 (SHARED_HPARAMS below); the algorithms differ only in their own
 hyper-parameters (rho for SAM/DC-SAM, mmd_gamma for CORAL/DC-SAM), which
-keep their registry defaults. Model checkpoints are not saved; each run
-writes DomainBed's results.jsonl, which results_table.py and
-`python -m domainbed.scripts.collect_results` read.
+keep their registry defaults. Model checkpoints are not saved, and the
+training domains' training splits are not evaluated (model selection does
+not use them). Each run writes DomainBed's results.jsonl, which
+results_table.py and `python -m domainbed.scripts.collect_results` read.
 
 Examples:
     # full sweep for PACS, two runs at a time on GPUs 0 and 1
@@ -78,6 +79,8 @@ def build_jobs(args):
                     "--hparams", json.dumps(SHARED_HPARAMS),
                     "--output_dir", out,
                     "--skip_model_save",
+                    # training accuracy isn't used by model selection
+                    "--skip_train_in_eval",
                 ]
                 if args.checkpoint_freq:
                     cmd += ["--checkpoint_freq", str(args.checkpoint_freq)]
