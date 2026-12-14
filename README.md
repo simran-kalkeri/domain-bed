@@ -2,6 +2,8 @@
 
 **DC-SAM (Domain-Consistent Sharpness-Aware Minimization): DomainBed's CORAL objective trained with SAM, with a fair, seeded comparison against ERM, SAM and CORAL set up (results not run yet). Built on Facebook Research's [DomainBed](https://github.com/facebookresearch/DomainBed).**
 
+**Project site: [simran-kalkeri.github.io/domain-bed](https://simran-kalkeri.github.io/domain-bed/)**. It explains the idea with two small interactive demos (SAM and CORAL), and a grid of the 96 planned runs that fills in as logs are committed.
+
 Image classifiers trained on a few source domains (photos, cartoons, paintings, ...) often fail on a new, unseen domain such as sketches. Two well-known ideas attack this from different sides:
 
 - **SAM** (Sharpness-Aware Minimization) looks for *flat* minima, which tend to generalize better.
@@ -120,6 +122,8 @@ The upstream DomainBed results for its own algorithms are in [`domainbed/results
 
 ## Demo / Screenshots
 
+The [project site](https://simran-kalkeri.github.io/domain-bed/) has an interactive version: pick which PACS style to hold out, see how SAM scores a narrow and a wide valley on a toy loss curve, and watch the CORAL penalty shrink as three toy feature clouds are pulled together.
+
 How one DC-SAM training step works:
 
 ```mermaid
@@ -176,7 +180,9 @@ domain-bed/
 │   └── tables.md              # Output of results_table.py
 ├── scripts/
 │   ├── run_full_sweep.sh      # Whole comparison on a Linux GPU server (added)
+│   ├── build_site_data.py     # Run grid data for the project site, from results/ (added)
 │   └── kaggle/                # run.py, kernel_entry.py, prepare_data.py (added)
+├── docs/                      # Project site, served by GitHub Pages (added)
 ├── run_comparison.py          # ERM vs SAM vs CORAL vs DC-SAM, same settings (added)
 ├── results_table.py           # Tables from results/ with model selection (added)
 ├── download_pacs_hf.py        # PACS download from Hugging Face (added)
@@ -343,7 +349,9 @@ DATA_DIR=./data python -m unittest discover
 
 ## Deployment
 
-Not applicable: this is a training and benchmarking code base, not a deployed service. For large runs, use the Kaggle runner above, DomainBed's `command_launchers.py` (`local`, `multi_gpu`), or add a launcher for your cluster scheduler. Datasets, `sweeps/` and `kaggle_runs/` are git-ignored; only the small `results.jsonl` logs are committed.
+The code itself is not a deployed service. The [project site](https://simran-kalkeri.github.io/domain-bed/) is a static page in `docs/`, served by GitHub Pages from the `main` branch (`/docs` folder); it has no build step. After committing new logs under `results/`, run `python scripts/build_site_data.py` to refresh the site's run grid (`docs/assets/runs.js`) and commit it.
+
+For large training runs, use the Kaggle runner above, DomainBed's `command_launchers.py` (`local`, `multi_gpu`), or add a launcher for your cluster scheduler. Datasets, `sweeps/` and `kaggle_runs/` are git-ignored; only the small `results.jsonl` logs are committed.
 
 ---
 
