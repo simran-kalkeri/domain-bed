@@ -52,7 +52,10 @@ def find_root(search_root, domains, max_depth=7):
 
 def _resize_one(job):
     src, dst, short = job
-    from PIL import Image
+    from PIL import Image, ImageFile
+    # Same as domainbed/datasets.py: a few VLCS JPEGs are truncated, and
+    # training loads them anyway.
+    ImageFile.LOAD_TRUNCATED_IMAGES = True
     with Image.open(src) as im:
         w, h = im.size
         if min(w, h) <= short:
