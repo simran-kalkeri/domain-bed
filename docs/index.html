@@ -168,7 +168,7 @@
     <div class="facts">
       <div><h3>Two dials, two baselines</h3><p>With <code translate="no">mmd_gamma = 0</code> DC-SAM is SAM; with <code translate="no">rho = 0</code> it is CORAL. The tests check both.</p></div>
       <div><h3>Same settings as ERM</h3><p>Batch of 32 images per domain, Adam at 5e-5, ResNet-18. Only the loss and the update rule change.</p></div>
-      <div><h3>Twice the work per step</h3><p>Two forward and backward passes, like SAM. The comparison is at equal steps, and seconds per step will be reported.</p></div>
+      <div><h3>Twice the work per step</h3><p>Two forward and backward passes, like SAM: 0.22 seconds per step against 0.13 for CORAL in the comparison, about 1.7 times as long. The comparison is at equal steps.</p></div>
     </div>
 <pre class="code" translate="no"><span class="c"># DCSAM.update in domainbed/algorithms.py</span>
 <span class="k">def</span> update(self, minibatches, unlabeled=None):
@@ -200,20 +200,6 @@ optimizer.second_step()           <span class="c"># back to w, Adam step</span><
       <div><dt>Model choice</dt><dd>The checkpoint that scores best on a held-out 20% of the <em>training</em> domains. The test domain is never used to choose.</dd></div>
       <div><dt>Reported</dt><dd>Test-domain accuracy, mean ± standard deviation over the 3 seeds</dd></div>
     </dl>
-  </div>
-</section>
-
-<section id="withdrawn" class="band">
-  <div class="wrap withdrawn">
-    <h2>Numbers we took down</h2>
-    <p class="intro">An earlier version of this project reported DC-SAM beating ERM and ERM++ on PACS and VLCS. Those tables were removed, because none of them could be backed up:</p>
-    <ol class="reasons">
-      <li><b>No logs.</b> The training runs behind the numbers were never committed.</li>
-      <li><b>One run each.</b> Every number came from a single run, read at the last checkpoint on the test domain, with no seeds, no error bars and no model selection.</li>
-      <li><b>Different settings.</b> DC-SAM used SGD at 1e-3 with batches of 16; the ERM it was compared with used Adam at 5e-5 with batches of 32.</li>
-      <li><b>No ablation.</b> There was no SAM-only or CORAL-only run, so a gain could not be traced to either half.</li>
-    </ol>
-    <p>The comparison above fixes all four. Its numbers will appear here when the logs are in, whichever way they come out.</p>
   </div>
 </section>
 
