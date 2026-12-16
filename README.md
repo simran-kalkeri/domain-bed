@@ -1,8 +1,8 @@
 # DC-SAM on DomainBed
 
-**DC-SAM (Domain-Consistent Sharpness-Aware Minimization): DomainBed's CORAL objective trained with SAM, with a fair, seeded comparison against ERM, SAM and CORAL set up (results not run yet). Built on Facebook Research's [DomainBed](https://github.com/facebookresearch/DomainBed).**
+**DC-SAM (Domain-Consistent Sharpness-Aware Minimization): DomainBed's CORAL objective trained with SAM, with a fair, seeded comparison against ERM, SAM and CORAL on PACS and VLCS. Result: plain SAM did best; DC-SAM came second. Built on Facebook Research's [DomainBed](https://github.com/facebookresearch/DomainBed).**
 
-**Project site: [simran-kalkeri.github.io/domain-bed](https://simran-kalkeri.github.io/domain-bed/)**. It explains the idea with two small interactive demos (SAM and CORAL), and a grid of the 96 planned runs that fills in as logs are committed.
+**Project site: [simran-kalkeri.github.io/domain-bed](https://simran-kalkeri.github.io/domain-bed/)**. It explains the idea with two small interactive demos (SAM and CORAL), and a grid of all 96 runs with their accuracies, built from the committed logs.
 
 Image classifiers trained on a few source domains (photos, cartoons, paintings, ...) often fail on a new, unseen domain such as sketches. Two well-known ideas attack this from different sides:
 
@@ -16,7 +16,7 @@ Image classifiers trained on a few source domains (photos, cartoons, paintings, 
 | **Cross-entropy** | ERM | SAM |
 | **Cross-entropy + CORAL** | CORAL | **DC-SAM** |
 
-This repository is a copy of the DomainBed code base with SAM and DC-SAM added and scripts that train all four under identical settings. The comparison has not been run yet, so there are no accuracy numbers here; see [Results](#results).
+This repository is a copy of the DomainBed code base with SAM and DC-SAM added and scripts that train all four under identical settings. The logs of all 96 comparison runs are committed, and every number in [Results](#results) is rebuilt from them.
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white)
@@ -60,7 +60,7 @@ This repository is a copy of the DomainBed code base with SAM and DC-SAM added a
 | **Results table** | `results_table.py` | Builds the Results tables from the committed logs, with DomainBed's model selection. |
 | **Server sweep script** | `scripts/run_full_sweep.sh` | One command for a Linux GPU server: gets the data, runs the whole comparison, writes `results/` and the tables. |
 | **Kaggle runner** | `scripts/kaggle/` | Runs jobs on a free Kaggle GPU machine (2× T4) and downloads the logs. |
-| **Raw results** | `results/` (created by the sweep) | DomainBed `results.jsonl` logs of every run reported in Results. |
+| **Raw results** | `results/` | DomainBed `results.jsonl` logs of all 96 runs reported in Results, plus the generated tables. |
 | **Tests** | `domainbed/test/test_sam_dcsam.py` | CPU tests for the SAM optimizer, the CORAL distance, SAM and DC-SAM. |
 | **PACS downloader** | `download_pacs_hf.py` | Downloads PACS from Hugging Face (`flwrlabs/pacs`) into the layout DomainBed expects. |
 
@@ -88,15 +88,44 @@ SAM step 2:  w ← AdamStep(w, ∇L(w + e))       (use the gradient there, appli
 
 ## Results
 
-**No results yet.** The full comparison has not been run, so this section has no accuracy numbers. It will only ever show numbers produced by runs whose logs are committed in `results/`.
+**In short:** on both datasets, **plain SAM is the best of the four**. DC-SAM comes second: it beats ERM and CORAL, but adding the CORAL term to SAM lowered the average by 0.7–0.8 points instead of raising it. CORAL alone is no better than ERM on average. Where CORAL does help (PACS Sketch, VLCS SUN09), DC-SAM is the best method on that domain, but it loses ground on the others.
 
-**Earlier numbers were removed.** A previous version of this README reported DC-SAM beating ERM and ERM++ on PACS and VLCS. Those tables have been taken out because they can't be backed up:
-- the training logs were never committed;
-- each number was a single run, read at the final checkpoint on the test domain, with no seeds, no error bars and no model selection;
-- DC-SAM ran with a different optimizer (SGD, lr 1e-3) and batch size (16) than the ERM baseline it was compared with (Adam, lr 5e-5, batch 32);
-- there was no SAM-only or CORAL-only baseline, so it was unclear where any gain came from.
+All numbers below come from the 96 runs whose logs are committed in [`results/`](results/) (2 datasets × 4 algorithms × 4 test domains × 3 seeds) and can be rebuilt with `python results_table.py`. Each cell is the test-domain accuracy (%) of the checkpoint picked by training-domain validation, as mean ± standard deviation over 3 seeds.
 
-### Planned protocol
+**PACS** (test domain in each column)
+
+| Algorithm | Art painting | Cartoon | Photo | Sketch | **Average** |
+|---|---:|---:|---:|---:|---:|
+| ERM | 79.1 ± 1.4 | 75.9 ± 3.2 | **94.9 ± 0.3** | 70.1 ± 3.8 | 80.0 ± 1.7 |
+| SAM | **79.4 ± 1.5** | **76.7 ± 1.4** | 94.0 ± 0.8 | 77.7 ± 1.4 | **82.0 ± 0.6** |
+| CORAL | 78.7 ± 0.7 | 73.5 ± 2.0 | 92.0 ± 1.5 | 76.4 ± 2.9 | 80.1 ± 0.6 |
+| DC-SAM | 79.3 ± 0.9 | 73.9 ± 2.4 | 92.2 ± 1.6 | **79.3 ± 2.5** | 81.2 ± 0.5 |
+
+**VLCS** (test domain in each column)
+
+| Algorithm | Caltech101 | LabelMe | SUN09 | VOC2007 | **Average** |
+|---|---:|---:|---:|---:|---:|
+| ERM | 96.7 ± 1.2 | 62.8 ± 0.5 | 68.0 ± 0.5 | 71.3 ± 1.2 | 74.7 ± 0.6 |
+| SAM | **97.9 ± 0.1** | **64.1 ± 1.3** | 68.8 ± 1.3 | **74.0 ± 2.2** | **76.2 ± 0.8** |
+| CORAL | 93.8 ± 1.9 | 59.7 ± 1.2 | 70.6 ± 0.8 | 70.9 ± 1.6 | 73.8 ± 0.1 |
+| DC-SAM | 96.3 ± 2.6 | 62.0 ± 2.5 | **71.1 ± 0.9** | 72.6 ± 1.3 | 75.5 ± 0.7 |
+
+### Ablation: what each part contributes
+
+| Algorithm | Loss | Update | PACS avg | VLCS avg | Seconds / step |
+|---|---|---|---:|---:|---:|
+| ERM | cross-entropy | Adam | 80.0 ± 1.7 | 74.7 ± 0.6 | 0.14 |
+| SAM | cross-entropy | SAM | **82.0 ± 0.6** | **76.2 ± 0.8** | 0.23 |
+| CORAL | cross-entropy + CORAL | Adam | 80.1 ± 0.6 | 73.8 ± 0.1 | 0.13 |
+| DC-SAM | cross-entropy + CORAL | SAM | 81.2 ± 0.5 | 75.5 ± 0.7 | 0.22 |
+
+- **SAM's update helps:** +2.0 points over ERM on PACS and +1.5 on VLCS. Adding SAM to CORAL (giving DC-SAM) also helps, by +1.1 and +1.7.
+- **The CORAL term doesn't help on average:** +0.1 over ERM on PACS and −0.9 on VLCS; added to SAM, −0.8 and −0.7.
+- **How sure is this?** With 3 seeds, the gaps between SAM and DC-SAM are about the size of the seed-to-seed spread, so "SAM is better than DC-SAM" is a tendency, not a settled result. There is no evidence here that DC-SAM is better than SAM.
+- **A different checkpoint rule gives the same picture.** Taking the last checkpoint instead of training-domain validation ([`results/tables_oracle.md`](results/tables_oracle.md)) puts SAM first on both datasets again (PACS 82.2, VLCS 74.8).
+- **Compute:** SAM and DC-SAM took about 1.7× as long per step as ERM and CORAL (0.22–0.23 s vs 0.13–0.14 s, with three runs sharing each GPU), because they do two forward/backward passes. The comparison is at equal steps, not equal compute.
+
+### Protocol
 
 | Setting | Value (same for every algorithm) |
 |---|---|
@@ -108,15 +137,23 @@ SAM step 2:  w ← AdamStep(w, ∇L(w + e))       (use the gradient there, appli
 | Training | 5,000 steps, checkpoint every 500 steps |
 | Seeds | 3 trial seeds (0, 1, 2); each seed also changes the train/validation split |
 | Model selection | DomainBed's *training-domain validation*: per run, the checkpoint with the best accuracy on the held-out 20% of the training domains; no test-domain data is used to choose |
-| Reported number | Accuracy on the test domain, mean ± standard deviation over the 3 seeds |
+| Reported number | Accuracy on the test domain's 80% split, mean ± standard deviation (n−1) over the 3 seeds; the Average column averages the four domains within each seed first |
 
 Hyper-parameters are the registry defaults for every algorithm; none were tuned on the test domains (or at all). With tuning, any of the four methods might do better.
 
-**Compute.** SAM and DC-SAM do two forward/backward passes per step, so for the same number of steps they cost about twice as much GPU time as ERM and CORAL. The comparison is at equal steps, not equal compute; the measured seconds per step will be reported with the results.
+**How the runs were made.** `scripts/run_full_sweep.sh` at commit `ffa9472`, on two NVIDIA RTX 6000 Ada GPUs with three runs at a time on each (PyTorch 2.15). DomainBed's own `collect_results` tables for the same logs are in [`results/collect_results_PACS.txt`](results/collect_results_PACS.txt) and [`results/collect_results_VLCS.txt`](results/collect_results_VLCS.txt). Their means match the tables above; their ± is DomainBed's standard error (std / √3), so it is smaller than the standard deviation shown here.
 
-**Data note.** For the GPU runs, PACS and VLCS come from public Kaggle copies; the scripts check that every domain has the image count DomainBed reports. Images with a shorter side over 256 px (VLCS's full-size photos) are stored downscaled to 256 px before training, for speed. Training then crops and resizes every image to 224×224 as usual.
+**Data note.** PACS and VLCS come from public Kaggle copies; the scripts check that every domain has the image count DomainBed reports (PACS 9,991 images, VLCS 10,729). Images with a shorter side over 256 px (most of VLCS's photos) are stored downscaled to 256 px before training, for speed; training then crops and resizes every image to 224×224 as usual.
 
-The upstream DomainBed results for its own algorithms are in [`domainbed/results/2020_10_06_7df6f06/`](domainbed/results/2020_10_06_7df6f06/results.tex). They use ResNet-50 and full hyper-parameter sweeps, so they are not directly comparable to the runs planned here.
+**Earlier numbers were removed.** A previous version of this README reported DC-SAM beating ERM and ERM++ on PACS and VLCS. Those tables were taken out because they couldn't be backed up:
+- the training logs were never committed;
+- each number was a single run, read at the final checkpoint on the test domain, with no seeds, no error bars and no model selection;
+- DC-SAM ran with a different optimizer (SGD, lr 1e-3) and batch size (16) than the ERM baseline it was compared with (Adam, lr 5e-5, batch 32);
+- there was no SAM-only or CORAL-only baseline, so it was unclear where any gain came from.
+
+The runs above fix all four points, and they don't support the old claim.
+
+The upstream DomainBed results for its own algorithms are in [`domainbed/results/2020_10_06_7df6f06/`](domainbed/results/2020_10_06_7df6f06/results.tex). They use ResNet-50 and full hyper-parameter sweeps, so they are not directly comparable to the runs here.
 
 ---
 
@@ -174,7 +211,7 @@ domain-bed/
 │   ├── misc/                  # Test sweep fixtures, dataset file lists
 │   ├── results/               # Upstream DomainBed results table (2020-10-06)
 │   └── requirements.txt       # Extra Python dependencies
-├── results/                   # (created by the sweep) logs behind the Results section
+├── results/                   # Logs of the 96 runs behind the Results section (added)
 │   ├── PACS/<algorithm>_te<domain>_trial<seed>/results.jsonl
 │   ├── VLCS/...
 │   └── tables.md              # Output of results_table.py
@@ -368,7 +405,7 @@ Changes to the core DomainBed code are better proposed upstream at [facebookrese
 
 ## Roadmap / Future Improvements
 
-- **Run the full comparison** (`scripts/run_full_sweep.sh`) on a GPU server, commit the logs in `results/`, and fill in the Results section with the mean ± std tables and the SAM vs CORAL vs DC-SAM ablation.
+- Run more seeds (for example 5 to 10) to tell whether the 0.7–0.8 point gap between SAM and DC-SAM is real.
 - Tune `rho` and `mmd_gamma` with DomainBed's random hyper-parameter search (the same budget for every algorithm), selecting on training-domain validation only.
 - Compare at equal compute as well as equal steps (for example ERM and CORAL with twice the steps).
 - Extend to OfficeHome, TerraIncognita and DomainNet, and to a ResNet-50 backbone.

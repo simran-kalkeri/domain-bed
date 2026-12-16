@@ -48,7 +48,7 @@
     <h1>Train on three styles. Test on the&nbsp;fourth.</h1>
     <div class="hero-text">
       <p class="lede">An image classifier that learned from paintings, cartoons and photos often stumbles on its first sketch. <b translate="no">DC-SAM</b> trains with two known remedies at once: <a href="#coral">CORAL</a>, which makes the training domains look alike to the network, and <a href="#sam">SAM</a>, which steers it to flat, forgiving minima. It is built on Facebook Research’s <a href="https://github.com/facebookresearch/DomainBed" translate="no">DomainBed</a>.</p>
-      <p class="byline">Simran Kalkeri, with a teammate. <a href="#runs">The comparison against ERM, SAM and CORAL has not been run yet</a>, so this page shows no accuracy numbers.</p>
+      <p class="byline">Simran Kalkeri, with a teammate. In the comparison against ERM, SAM and CORAL (96 runs, 3 seeds), plain SAM scored best on both datasets and DC-SAM came second. <a href="#runs">See every run</a>.</p>
     </div>
 
     <div class="gallery" id="gallery" role="group" aria-label="The PACS dataset’s four styles. Choose the one to hold out for testing.">
@@ -188,7 +188,7 @@ optimizer.second_step()           <span class="c"># back to w, Adam step</span><
   <div class="wrap">
     <h2>The comparison, run by run</h2>
     <p class="intro" id="runintro">96 training runs: 2 datasets, 4 methods, each of the 4 domains held out once, 3 seeds each. A square fills in only when that run’s log is committed to the repository.</p>
-    <p class="status" id="runstatus" aria-live="polite"><b>0 of 96</b> runs have committed logs.</p>
+    <p class="status" id="runstatus" aria-live="polite"><b>96 of 96</b> runs have committed logs.</p>
     <div id="ledger" class="ledger"></div>
     <p class="source">Built by <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/scripts/build_site_data.py" translate="no">scripts/build_site_data.py</a> from <code translate="no">results/&lt;dataset&gt;/&lt;run&gt;/results.jsonl</code>. Each number is test-domain accuracy at the checkpoint chosen by training-domain validation, the same rule as <code translate="no">results_table.py</code>.</p>
 
