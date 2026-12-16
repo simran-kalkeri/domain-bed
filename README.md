@@ -145,14 +145,6 @@ Hyper-parameters are the registry defaults for every algorithm; none were tuned 
 
 **Data note.** PACS and VLCS come from public Kaggle copies; the scripts check that every domain has the image count DomainBed reports (PACS 9,991 images, VLCS 10,729). Images with a shorter side over 256 px (most of VLCS's photos) are stored downscaled to 256 px before training, for speed; training then crops and resizes every image to 224×224 as usual.
 
-**Earlier numbers were removed.** A previous version of this README reported DC-SAM beating ERM and ERM++ on PACS and VLCS. Those tables were taken out because they couldn't be backed up:
-- the training logs were never committed;
-- each number was a single run, read at the final checkpoint on the test domain, with no seeds, no error bars and no model selection;
-- DC-SAM ran with a different optimizer (SGD, lr 1e-3) and batch size (16) than the ERM baseline it was compared with (Adam, lr 5e-5, batch 32);
-- there was no SAM-only or CORAL-only baseline, so it was unclear where any gain came from.
-
-The runs above fix all four points, and they don't support the old claim.
-
 The upstream DomainBed results for its own algorithms are in [`domainbed/results/2020_10_06_7df6f06/`](domainbed/results/2020_10_06_7df6f06/results.tex). They use ResNet-50 and full hyper-parameter sweeps, so they are not directly comparable to the runs here.
 
 ---
