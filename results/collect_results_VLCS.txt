@@ -1,0 +1,43 @@
+Total records: 528
+
+-------- Dataset: VLCS, model selection method: training-domain validation set
+Algorithm             C                     L                     S                     V                     Avg                  
+ERM                   96.7 +/- 0.5          62.8 +/- 0.2          68.0 +/- 0.3          71.3 +/- 0.5          74.7                 
+SAM                   97.9 +/- 0.1          64.1 +/- 0.6          68.8 +/- 0.6          74.0 +/- 1.1          76.2                 
+DCSAM                 96.3 +/- 1.2          62.0 +/- 1.2          71.1 +/- 0.4          72.6 +/- 0.6          75.5                 
+CORAL                 93.8 +/- 0.9          59.7 +/- 0.6          70.6 +/- 0.4          70.9 +/- 0.8          73.8                 
+
+-------- Averages, model selection method: training-domain validation set
+Algorithm                  VLCS                       Avg                       
+ERM                        74.7 +/- 0.3               74.7                      
+SAM                        76.2 +/- 0.4               76.2                      
+DCSAM                      75.5 +/- 0.3               75.5                      
+CORAL                      73.8 +/- 0.0               73.8                      
+
+-------- Dataset: VLCS, model selection method: leave-one-domain-out cross-validation
+Algorithm             C                     L                     S                     V                     Avg                  
+ERM                   X                     X                     X                     X                     X                    
+SAM                   X                     X                     X                     X                     X                    
+DCSAM                 X                     X                     X                     X                     X                    
+CORAL                 X                     X                     X                     X                     X                    
+
+-------- Averages, model selection method: leave-one-domain-out cross-validation
+Algorithm                  VLCS                       Avg                       
+ERM                        X                          X                         
+SAM                        X                          X                         
+DCSAM                      X                          X                         
+CORAL                      X                          X                         
+
+-------- Dataset: VLCS, model selection method: test-domain validation set (oracle)
+Algorithm             C                     L                     S                     V                     Avg                  
+ERM                   95.3 +/- 0.2          60.4 +/- 1.1          67.0 +/- 1.9          69.9 +/- 1.4          73.1                 
+SAM                   95.7 +/- 0.5          62.0 +/- 0.9          69.3 +/- 0.6          72.1 +/- 0.4          74.8                 
+DCSAM                 95.6 +/- 1.0          59.4 +/- 0.6          70.7 +/- 0.6          70.2 +/- 0.4          74.0                 
+CORAL                 93.8 +/- 1.8          59.8 +/- 0.5          68.9 +/- 1.2          69.5 +/- 0.3          73.0                 
+
+-------- Averages, model selection method: test-domain validation set (oracle)
+Algorithm                  VLCS                       Avg                       
+ERM                        73.1 +/- 0.2               73.1                      
+SAM                        74.8 +/- 0.1               74.8                      
+DCSAM                      74.0 +/- 0.3               74.0                      
+CORAL                      73.0 +/- 0.7               73.0                      
