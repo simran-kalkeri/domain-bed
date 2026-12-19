@@ -1,381 +1,129 @@
-/* DC-SAM project site: the four-style gallery, the SAM and CORAL toys, the run ledger.
-   No dependencies. Run data comes from assets/runs.js (scripts/build_site_data.py). */
-(function () {
-  "use strict";
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var NS = "http://www.w3.org/2000/svg";
-  var root = document.documentElement;
-  var minus = function (v, d) { var s = v.toFixed(d); return s.charAt(0) === "-" ? "−" + s.slice(1) : s; };
+// DC-SAM project site. Every accuracy comes from runs.js, which
+// scripts/build_site_data.py writes from the committed logs.
+import { parade } from "./parade.js?v=24";
 
-  /* ---------------- theme ---------------- */
-  var themeBtn = $("#theme");
-  function isDark() {
-    var t = root.getAttribute("data-theme");
-    return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-  }
-  function syncThemeLabel() { themeBtn.setAttribute("aria-label", isDark() ? "Switch to light theme" : "Switch to dark theme"); }
-  themeBtn.addEventListener("click", function () {
-    var next = isDark() ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    localStorage.setItem("dcsam-theme", next);
-    syncThemeLabel(); drawAll();
+const R = window.DCSAM_RUNS, $ = (id) => document.getElementById(id), root = document.documentElement, still = matchMedia("(prefers-reduced-motion: reduce)");
+const ALGS = ["ERM", "SAM", "CORAL", "DCSAM"], NAME = { ERM: "ERM", SAM: "SAM", CORAL: "CORAL", DCSAM: "DC-SAM" };
+
+/* ---------- numbers ---------- */
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, sd = (a) => Math.sqrt(a.reduce((s, v) => s + (v - mean(a)) ** 2, 0) / (a.length - 1));
+// te < 0 is the average over the four hidden styles, taken within each seed first
+const tries = (set, alg, te) => R.seeds.map((s) => (te < 0 ? mean(R.datasets[set].map((_, d) => R.runs[`${set}/${alg}_te${d}_trial${s}`].acc)) : R.runs[`${set}/${alg}_te${te}_trial${s}`].acc));
+const pct = (v) => v.toFixed(1);
+
+/* ---------- the parade ---------- */
+let P = null, art = null, tiny = null;
+try { P = parade($("parade")); art = P.stickers(); tiny = P.stickers(84, 0.62, 0.075); } catch (e) { root.classList.add("no-3d"); console.error(e); }
+
+const seams = [0.25, 0.5, 0.75], names = document.querySelectorAll(".names li");
+function place() {
+  const c = $("parade"), W = c.clientWidth, H = c.clientHeight, { slant, strip } = P.edge(), y = H * strip;
+  [...$("seams").children].forEach((b, i) => { b.style.left = `${seams[i] * W + y * 0.5 * slant}px`; b.style.bottom = `${y * 0.5}px`; b.setAttribute("aria-valuenow", Math.round(seams[i] * 100)); });
+  names.forEach((li, i) => { const a = i ? seams[i - 1] : 0, b = i < 3 ? seams[i] : 1; li.style.left = `${((a + b) / 2) * 100}%`; li.hidden = b - a < (W < 900 ? 0.17 : 0.09); });
+  P.seams(seams);
+}
+const move = (i, v) => { const lo = (i ? seams[i - 1] : 0) + 0.04, hi = (i < 2 ? seams[i + 1] : 1) - 0.04; seams[i] = Math.min(hi, Math.max(lo, v)); place(); };
+if (P) {
+  seams.forEach((_, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "slider"); b.setAttribute("aria-label", `Edge between ${names[i].textContent} and ${names[i + 1].textContent}`); b.setAttribute("aria-valuemin", 0); b.setAttribute("aria-valuemax", 100);
+    b.addEventListener("pointerdown", (e) => { b.setPointerCapture(e.pointerId); b.dataset.drag = 1; });
+    b.addEventListener("pointermove", (e) => { if (b.dataset.drag) { const c = $("parade"), { slant, strip } = P.edge(); move(i, (e.clientX - c.getBoundingClientRect().left - c.clientHeight * strip * 0.5 * slant) / c.clientWidth); } });
+    for (const ev of ["pointerup", "pointercancel"]) b.addEventListener(ev, () => delete b.dataset.drag);
+    b.addEventListener("keydown", (e) => { const d = { ArrowLeft: -0.02, ArrowRight: 0.02 }[e.key]; if (d) { e.preventDefault(); move(i, seams[i] + d); } });
+    $("seams").append(b);
   });
-  syncThemeLabel();
+  $("parade").addEventListener("click", (e) => P.hop(e)); addEventListener("resize", place);
+}
 
-  function css(v) { return getComputedStyle(root).getPropertyValue(v).trim(); }
-  function el(name, attrs, parent) {
-    var e = document.createElementNS(NS, name);
-    for (var k in attrs) e.setAttribute(k, attrs[k]);
-    if (parent) parent.appendChild(e);
-    return e;
-  }
-  function text(parent, x, y, str, cls, anchor) {
-    var t = el("text", { x: x, y: y, "class": cls || "", "text-anchor": anchor || "start" }, parent);
-    t.textContent = str; return t;
-  }
+/* ---------- day and night ---------- */
+function backdrops() { if (P) { P.backdrop($("swirl"), 1, -1); P.backdrop($("pencil"), 3, 0.1); P.backdrop($("meadow"), 0, 0.5); } }
+function theme(t, save) {
+  root.dataset.theme = t; const dark = t === "dark"; if (save) try { localStorage.setItem("dcsam-theme", t); } catch (e) { /* private mode */ }
+  $("theme").setAttribute("aria-label", dark ? "Switch to day" : "Switch to night"); document.querySelector('meta[name="theme-color"]').content = dark ? "#33062a" : "#d4146f";
+  if (P) { P.night(dark); art = P.stickers(); tiny = P.stickers(84, 0.62, 0.075); backdrops(); } all();
+}
+$("theme").addEventListener("click", () => theme(root.dataset.theme === "dark" ? "light" : "dark", true));
 
-  /* ---------------- the gallery: one scene, four styles ---------------- */
-  // House, tree and sun in a 200 x 160 box. PACS has a "house" class.
-  var G = {
-    sun: '<circle cx="38" cy="34" r="13"/>',
-    ground: '<path d="M0 118 Q60 108 120 115 T200 111 V160 H0 Z"/>',
-    chimney: '<rect x="122" y="40" width="11" height="24"/>',
-    roof: '<polygon points="52,74 100,36 148,74"/>',
-    wall: '<rect x="60" y="72" width="80" height="52"/>',
-    door: '<rect x="92" y="96" width="17" height="28"/>',
-    wins: '<rect x="69" y="84" width="15" height="15"/><rect x="116" y="84" width="15" height="15"/>',
-    trunk: '<rect x="164" y="96" width="6" height="26"/>',
-    crown: '<circle cx="167" cy="84" r="17"/>'
-  };
-  function grp(attrs, inner) { return "<g " + attrs + ">" + inner + "</g>"; }
-  var SCENES = {
-    photo: function () {
-      return '<defs>' +
-        '<linearGradient id="ph-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb4e2"/><stop offset="1" stop-color="#e6f0f8"/></linearGradient>' +
-        '<linearGradient id="ph-gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7aa653"/><stop offset="1" stop-color="#3b6329"/></linearGradient>' +
-        '<linearGradient id="ph-wall" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e8d8bd"/><stop offset="1" stop-color="#b79c78"/></linearGradient>' +
-        '<linearGradient id="ph-roof" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93493a"/><stop offset="1" stop-color="#55261d"/></linearGradient>' +
-        '<linearGradient id="ph-win" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9c4dc"/><stop offset=".5" stop-color="#4a6782"/><stop offset="1" stop-color="#2b3d50"/></linearGradient>' +
-        '<radialGradient id="ph-sun"><stop offset="0" stop-color="#fffbe8"/><stop offset=".55" stop-color="#ffe9a3"/><stop offset="1" stop-color="#ffe9a3" stop-opacity="0"/></radialGradient>' +
-        '<radialGradient id="ph-crown" cx=".35" cy=".3"><stop offset="0" stop-color="#7cb257"/><stop offset="1" stop-color="#2f5522"/></radialGradient>' +
-        '</defs>' +
-        '<rect width="200" height="160" fill="url(#ph-sky)"/>' +
-        '<circle cx="38" cy="34" r="26" fill="url(#ph-sun)"/>' +
-        grp('fill="url(#ph-gr)"', G.ground) +
-        '<ellipse cx="104" cy="125" rx="52" ry="4" fill="#1d2a14" opacity=".35"/>' +
-        grp('fill="#6d3a2e"', G.chimney) + grp('fill="url(#ph-wall)"', G.wall) + grp('fill="url(#ph-roof)"', G.roof) +
-        '<rect x="60" y="72" width="80" height="5" fill="#000" opacity=".18"/>' +
-        grp('fill="#4b2c20"', G.door) + '<circle cx="105" cy="111" r="1.2" fill="#d8b26a"/>' +
-        grp('fill="url(#ph-win)" stroke="#f3ece0" stroke-width="1.6"', G.wins) +
-        grp('fill="#4a3424"', G.trunk) + grp('fill="url(#ph-crown)"', G.crown);
-    },
-    art: function () {
-      return '<defs>' +
-        '<filter id="ar-paint" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="3" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G"/></filter>' +
-        '<filter id="ar-grain"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 .25  0 0 0 0 .16  0 0 0 0 .08  0 0 0 .55 0"/></filter>' +
-        '</defs>' +
-        '<g filter="url(#ar-paint)">' +
-        '<rect width="200" height="160" fill="#e2ac58"/>' +
-        '<g fill="none" stroke-linecap="round" stroke-width="5"><path d="M-4 22 Q40 8 80 22 T170 18" stroke="#f0cf86"/><path d="M10 56 Q60 42 110 56 T210 50" stroke="#cf8a45"/><path d="M60 10 Q110 0 150 14 T214 30" stroke="#f3d996" stroke-width="4"/></g>' +
-        grp('fill="#f6d260" stroke="#e59a37" stroke-width="3"', G.sun) +
-        grp('fill="#68763a"', G.ground) + '<path d="M0 132 Q70 124 200 130" fill="none" stroke="#8a9a4c" stroke-width="5"/>' +
-        grp('fill="#7e3d2b"', G.chimney) + grp('fill="#d79b5c"', G.wall) + grp('fill="#9b3527"', G.roof) +
-        '<path d="M58 72 L100 40 L142 72" fill="none" stroke="#c9563c" stroke-width="3"/>' +
-        grp('fill="#4c2416"', G.door) + grp('fill="#2c3b5e"', G.wins) +
-        grp('fill="#4b2d1c"', G.trunk) + grp('fill="#3d5a28"', G.crown) +
-        '<path d="M156 80 q8 -8 18 -2 M158 92 q9 -6 18 0" fill="none" stroke="#6d8a3c" stroke-width="3" stroke-linecap="round"/>' +
-        '</g>' +
-        '<rect width="200" height="160" filter="url(#ar-grain)" opacity=".55"/>';
-    },
-    cartoon: function () {
-      var k = 'stroke="#1e1a22" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"';
-      return '<rect width="200" height="160" fill="#8ed8ff"/>' +
-        '<g stroke="#1e1a22" stroke-width="3" stroke-linecap="round"><path d="M38 12v-6M38 62v-6M12 34H6M70 34h-6M20 16l-4-4M56 16l4-4M20 52l-4 4M56 52l4 4"/></g>' +
-        grp('fill="#ffd23f" ' + k, G.sun) +
-        '<path d="M120 30 q4 -10 14 -6 q6 -8 14 0 q10 0 8 9 H118 q-6 -2 2 -3z" fill="#fff" ' + k + '/>' +
-        grp('fill="#6fd356" ' + k, G.ground) +
-        grp('fill="#ff8a3d" ' + k, G.chimney) + grp('fill="#ffd862" ' + k, G.wall) + grp('fill="#ff5a4f" ' + k, G.roof) +
-        grp('fill="#7c55f0" ' + k, G.door) + grp('fill="#c8f0ff" ' + k, G.wins) +
-        '<path d="M76.5 84v15M69 91.5h15M123.5 84v15M116 91.5h15" stroke="#1e1a22" stroke-width="2"/>' +
-        grp('fill="#9a5b2c" ' + k, G.trunk) + grp('fill="#33c26a" ' + k, G.crown) +
-        '<path d="M160 80 q4 -4 8 0" fill="none" stroke="#1e1a22" stroke-width="2" stroke-linecap="round"/>';
-    },
-    sketch: function () {
-      var lines = '<g fill="none" stroke="#3b3838" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">' +
-        G.sun + '<path d="M38 14v-6M38 54v6M18 34h-6M58 34h6M24 20l-4-4M52 20l4-4"/>' +
-        '<path d="M2 117 Q60 108 120 115 T198 111"/><path d="M8 132 q10 -2 20 0 M40 140 q12 -3 22 0 M150 136 q10 -2 18 0"/>' +
-        G.chimney + G.roof + G.wall + G.door + G.wins + G.trunk +
-        '<path d="M151 90 q-5 -12 7 -17 q5 -11 17 -5 q11 1 8 13 q5 10 -7 13 q-8 6 -17 1 q-10 1 -8 -5z"/><path d="M60 124 H140"/></g>';
-      return '<defs>' +
-        '<filter id="sk-rough"><feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="2" seed="11" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/></filter>' +
-        '<pattern id="sk-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><line x1="0" y1="0" x2="0" y2="5" stroke="#4a4646" stroke-width=".7"/></pattern>' +
-        '<pattern id="sk-hatch2" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><line x1="0" y1="0" x2="0" y2="4" stroke="#4a4646" stroke-width=".6"/></pattern>' +
-        '</defs>' +
-        '<rect width="200" height="160" fill="#fbfaf5"/>' +
-        '<g filter="url(#sk-rough)">' +
-        grp('fill="url(#sk-hatch)" opacity=".75"', G.roof) +
-        grp('fill="url(#sk-hatch2)" opacity=".6"', G.door + G.wins) +
-        '<path d="M160 96 q8 4 18 -3 q6 -6 3 -12 q-6 6 -12 6z" fill="url(#sk-hatch2)" opacity=".6"/>' +
-        lines +
-        '<g transform="translate(.8 .6)" opacity=".45">' + lines + '</g>' +
-        '</g>';
-    }
-  };
-  var ENVS = [["art", "Art painting", "art paintings"], ["cartoon", "Cartoon", "cartoons"],
-              ["photo", "Photo", "photos"], ["sketch", "Sketch", "sketches"]];
-  $$(".frame .canvas").forEach(function (c) {
-    var s = c.getAttribute("data-style");
-    c.innerHTML = '<svg viewBox="0 0 200 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + SCENES[s]() + "</svg>";
+/* ---------- sticker sheets ---------- */
+function choices(box, labels, pick) {
+  box.replaceChildren(); const choose = (i) => { [...box.children].forEach((b, j) => { b.setAttribute("aria-checked", String(i === j)); b.tabIndex = i === j ? 0 : -1; }); pick(i); };
+  labels.forEach((text, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.setAttribute("role", "radio"); b.addEventListener("click", () => choose(i));
+    b.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const n = (i + d + labels.length) % labels.length; choose(n); box.children[n].focus(); } }); box.append(b);
+  }); return choose;
+}
+const KINDS = ["horse", "elephant", "giraffe", "dog"], rnd = (i) => { const v = Math.sin(i * 127.1 + 3.7) * 43758.5453; return v - Math.floor(v); };
+const turn = [...Array(100).keys()].sort((a, b) => rnd(a) - rnd(b)), rank = []; turn.forEach((cell, i) => (rank[cell] = i)); // which stickers light up first
+let set = "PACS", te = 3; const lit = {}, sheets = {};
+for (const a of ALGS) {
+  const el = document.createElement("article"); el.innerHTML = `<canvas width="640" height="640" aria-hidden="true"></canvas><h3>${NAME[a]}</h3><p class="big"><b></b>%</p><p class="runs"></p>`; $("sheets").append(el); sheets[a] = el; lit[a] = 0;
+}
+const styleOf = (cell) => (set === "VLCS" ? 0 : te < 0 ? [1, 2, 0, 3][cell % 4] : [1, 2, 0, 3][te]); // PACS order: art, cartoon, photo, sketch
+function sheet(a) {
+  const c = sheets[a].querySelector("canvas"), g = c.getContext("2d"), s = c.width / 10, dark = root.dataset.theme === "dark"; g.clearRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 100; i++) {
+    const on = rank[i] < lit[a], x = (i % 10) * s, y = Math.floor(i / 10) * s, pop = Math.min(1, Math.max(0, lit[a] - rank[i])); g.save(); g.translate(x + s / 2, y + s / 2);
+    if (on) { g.rotate((rnd(i + 200) - 0.5) * 0.3); g.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop); g.fillStyle = (dark ? ["#3c5a78", "#f0c244", "#5fe6d4", "#1b2622"] : ["#9fd3f2", "#ffd35c", "#8ff0e2", "#fff"])[styleOf(i)]; g.beginPath(); g.arc(0, 0, s * 0.47, 0, 7); g.fill(); if (styleOf(i) === 3) { g.lineWidth = 2; g.strokeStyle = dark ? "#f0f4ea88" : "#170a1c66"; g.stroke(); } if (tiny) g.drawImage(tiny[set === "VLCS" ? "dog" : KINDS[Math.floor(rnd(i + 50) * 4)]][styleOf(i)], -s * 0.49, -s * 0.49, s * 0.98, s * 0.98); }
+    else { g.fillStyle = dark ? "#ffffff1c" : "#170a1c1c"; g.beginPath(); g.arc(0, 0, s * 0.34, 0, 7); g.fill(); }
+    g.restore();
+  }
+}
+let job = 0;
+function results() {
+  const goal = {}, label = te < 0 ? "average" : R.datasets[set][te]; let top = ALGS[0];
+  for (const a of ALGS) { const v = tries(set, a, te), el = sheets[a]; goal[a] = mean(v); if (goal[a] > goal[top]) top = a; el.querySelector("b").textContent = pct(mean(v)); el.querySelector(".runs").textContent = `Three tries: ${v.map(pct).join(", ")}`; }
+  for (const a of ALGS) sheets[a].classList.toggle("top", a === top);
+  $("note").textContent = te < 0 ? `${NAME[top]} has the best average on ${set}. With three tries each, its lead over DC-SAM is about the size of the spread between tries.` : set === "PACS" ? `${NAME[top]} did best when the ${["paintings", "cartoons", "photos", "sketches"][te]} were hidden.` : `${NAME[top]} did best when the ${label} photos were hidden.`;
+  cancelAnimationFrame(job); const from = { ...lit }, t0 = performance.now(); const run = (now) => { const t = still.matches ? 1 : Math.min(1, (now - t0) / 900), k = 1 - (1 - t) ** 3; for (const a of ALGS) { lit[a] = from[a] + (Math.round(goal[a]) - from[a]) * k; sheet(a); } if (t < 1) job = requestAnimationFrame(run); }; job = requestAnimationFrame(run);
+}
+function hides(start) { choices($("hides"), [...R.datasets[set], "Average of all four"], (i) => { te = i < 4 ? i : -1; results(); })(start); }
+
+/* ---------- SAM: two valleys ---------- */
+const fitCanvas = (c) => { const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) { c.width = Math.round(w * d); c.height = Math.round(h * d); } const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; };
+const A = 0.25, B = 0.69, land = (x) => 1 - 0.92 * Math.exp(-(((x - A) / 0.058) ** 2)) - 0.92 * Math.exp(-(((x - B) / 0.17) ** 2)) + 0.05 * Math.sin(x * 9);
+let clock = 0;
+function valley() {
+  const [g, w, h] = fitCanvas($("valley")), dark = root.dataset.theme === "dark", Y = (v) => h * (0.9 - v * 0.6), rho = (Number($("nudge").value) / 100) * 0.085, ink = "#170a1c";
+  g.fillStyle = dark ? "#2a1140" : "#ffd9a0"; g.fillRect(0, 0, w, h); g.fillStyle = dark ? "#ffe9b3" : "#ff8a3c"; g.beginPath(); g.arc(w * 0.46, h * 0.24, h * 0.12, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= 1.001; x += 0.005) g.lineTo(x * w, Y(land(x))); g.lineTo(w, h); g.closePath(); g.fillStyle = dark ? "#0f6b5c" : "#13a07f"; g.fill(); g.lineWidth = 5; g.lineJoin = "round"; g.strokeStyle = ink; g.stroke();
+  const s = still.matches ? 1 : Math.sin(clock * 3.2), r = h * 0.062;
+  for (const [c, fill] of [[A, "#ff3d7f"], [B, "#ffd21f"]]) {
+    const low = land(c), hi = Math.max(land(c - rho), land(c + rho)), x = c + rho * s, dx = 0.002, m = ((Y(land(x + dx)) - Y(land(x - dx))) / (2 * dx * w)), n = Math.hypot(m, 1), px = x * w + (m / n) * r, py = Y(land(x)) - (1 / n) * r;
+    g.setLineDash([7, 7]); g.lineWidth = 3; g.beginPath(); g.moveTo(c * w - w * 0.1, Y(hi)); g.lineTo(c * w + w * 0.1, Y(hi)); g.stroke(); g.setLineDash([]); g.save(); g.translate(px, py); g.rotate((x * w) / r); g.fillStyle = fill; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(0, 0, r, -0.5, 0.5); g.lineTo(0, 0); g.fill(); g.lineWidth = 4; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); g.restore();
+    g.fillStyle = dark ? "#fff3d6" : ink; g.font = `700 ${Math.max(16, h * 0.07)}px "Albert Sans"`; g.textAlign = "center"; g.fillText(`climbs ${Math.round((hi - low) * 100)}`, c * w, h * 0.2);
+  }
+}
+
+/* ---------- CORAL: three herds ---------- */
+const HERDS = [{ c: [0.2, 0.34], s: [0.1, 0.19], r: 0.5, k: 0 }, { c: [0.52, 0.72], s: [0.2, 0.08], r: -0.1, k: 1 }, { c: [0.82, 0.32], s: [0.07, 0.17], r: -0.7, k: 2 }], N = 11;
+const spot = HERDS.map((_, h) => { const p = [...Array(N)].map((_, i) => { const a = i * 2.4 + h, q = Math.sqrt((i + 0.5) / N) * 1.45; return [Math.cos(a) * q, Math.sin(a) * q]; }); return p; });
+function herds() {
+  const [g, w, h] = fitCanvas($("herds")), t = Number($("pull").value) / 100, dark = root.dataset.theme === "dark", goal = { c: [0.5, 0.5], s: [0.17, 0.2], r: 0 }, size = h * 0.2, list = [];
+  g.fillStyle = dark ? "#123a3a" : "#c9f2dc"; g.fillRect(0, 0, w, h);
+  HERDS.forEach((H, hi) => {
+    const m = (a, b) => a + (b - a) * t, cx = m(H.c[0], goal.c[0]) * w, cy = m(H.c[1], goal.c[1]) * h, sx = m(H.s[0], goal.s[0]) * w, sy = m(H.s[1], goal.s[1]) * h, r = m(H.r, 0);
+    g.save(); g.translate(cx, cy); g.rotate(r); g.beginPath(); g.ellipse(0, 0, sx * 1.6, sy * 1.6, 0, 0, 7); g.fillStyle = ["#ffb34a", "#2d6be0", "#ff5fa8"][hi] + (dark ? "66" : "55"); g.fill(); g.lineWidth = 4; g.strokeStyle = "#170a1c"; g.stroke(); g.restore();
+    spot[hi].forEach(([a, b], i) => { const x = a * sx, y = b * sy, j = still.matches ? 0 : Math.sin(clock * 2 + i + hi * 2) * 2; list.push([cx + x * Math.cos(r) - y * Math.sin(r), cy + x * Math.sin(r) + y * Math.cos(r) + j, H.k, KINDS[(i + hi) % 4]]); });
   });
+  list.sort((a, b) => a[1] - b[1]); if (art) for (const [x, y, k, n] of list) g.drawImage(art[n][k], x - size / 2, y - size * 0.6, size, size);
+}
 
-  var frames = $$(".frame");
-  function holdOut(env, push) {
-    frames.forEach(function (f) {
-      var on = +f.getAttribute("data-env") === env;
-      f.setAttribute("aria-pressed", String(on));
-      $(".role", f).textContent = on ? "held out" : "train";
-    });
-    var train = ENVS.filter(function (_, i) { return i !== env; }).map(function (e) { return e[2]; });
-    $("#heldtext").textContent = "Training sees " + train[0] + ", " + train[1] + " and " + train[2] + ". " +
-      ENVS[env][2].charAt(0).toUpperCase() + ENVS[env][2].slice(1) + " are held out until the test.";
-    $("#envnum").textContent = env;
-    if (push) {
-      var p = new URLSearchParams(location.search);
-      if (env === 3) p.delete("test"); else p.set("test", ENVS[env][0]);
-      var q = p.toString();
-      history.replaceState(null, "", location.pathname + (q ? "?" + q : "") + location.hash);
-    }
-  }
-  frames.forEach(function (f) {
-    f.addEventListener("click", function () { holdOut(+f.getAttribute("data-env"), true); });
-  });
-  var startEnv = ENVS.map(function (e) { return e[0]; }).indexOf(new URLSearchParams(location.search).get("test"));
-  holdOut(startEnv >= 0 ? startEnv : 3, false);
+/* ---------- the two switches ---------- */
+const AVG = Object.fromEntries(["PACS", "VLCS"].map((s) => [s, Object.fromEntries(ALGS.map((a) => [a, mean(tries(s, a, -1))]))]));
+const WORDS = ["first", "second", "third", "last"], SAY = { ERM: "Neither is plain training, called ERM.", SAM: "SAM on its own.", CORAL: "CORAL on its own.", DCSAM: "Both together is DC-SAM, the method I built." };
+for (const s of ["PACS", "VLCS"]) { const d = document.createElement("div"); d.innerHTML = `<h3>${s} average <small>(bars start at 70%)</small></h3>` + ALGS.map((a) => `<p data-a="${a}"><span>${NAME[a]}</span><i style="--v:${((AVG[s][a] - 70) / 15) * 100}%"></i><b>${pct(AVG[s][a])}%</b></p>`).join(""); $("bars").append(d); }
+function mix() {
+  const s = $("sw-sam").getAttribute("aria-pressed") === "true", c = $("sw-coral").getAttribute("aria-pressed") === "true", a = s ? (c ? "DCSAM" : "SAM") : c ? "CORAL" : "ERM", place = (d) => WORDS[ALGS.filter((b) => AVG[d][b] > AVG[d][a]).length], x = place("PACS"), y = place("VLCS");
+  $("mixed").textContent = `${SAY[a]} It came ${x === y ? `${x} on both sets` : `${x} on PACS and ${y} on VLCS`}.`; document.querySelectorAll("#bars p").forEach((p) => p.classList.toggle("on", p.dataset.a === a));
+}
+for (const id of ["sw-sam", "sw-coral"]) $(id).addEventListener("click", (e) => { const b = e.currentTarget; b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); mix(); });
 
-  /* ---------------- SAM toy ---------------- */
-  // A narrow deep valley at w = -1 and a wide shallow one near w = 1.1, on a gentle bowl.
-  function f(w) { return -1.0 * Math.exp(-Math.pow((w + 1.0) / 0.12, 2)) - 0.75 * Math.exp(-Math.pow((w - 1.1) / 0.75, 2)) + 0.06 * (w - 0.5) * (w - 0.5); }
-  function grad(w) { var h = 1e-4; return (f(w + h) - f(w - h)) / (2 * h); }
-  function worst(w, rho) { var m = -Infinity; for (var i = 0; i <= 40; i++) m = Math.max(m, f(w - rho + 2 * rho * i / 40)); return m; }
-  function argmin(a, b) { var best = a, bv = Infinity; for (var w = a; w <= b; w += 0.001) { var v = f(w); if (v < bv) { bv = v; best = w; } } return best; }
-  var NARROW = argmin(-1.3, -0.7), WIDE = argmin(0.4, 1.8);
-  var rhoIn = $("#rho"), wIn = $("#wpos"), sam = { rho: +rhoIn.value, w: +wIn.value };
+$("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("cmd").textContent); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy"), 1600); } catch (e) { getSelection().selectAllChildren($("cmd")); } });
 
-  function drawSam() {
-    var host = $("#samplot"); host.innerHTML = "";
-    var W = Math.max(300, host.clientWidth), H = Math.round(Math.min(340, Math.max(250, W * 0.58)));
-    var L = 40, R = 12, T = 12, B = 28, X0 = -2, X1 = 2.6, Y0 = -1.05, Y1 = 0.45;
-    var x = function (v) { return L + (W - L - R) * (v - X0) / (X1 - X0); };
-    var y = function (v) { return T + (H - T - B) * (Y1 - v) / (Y1 - Y0); };
-    var svg = el("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img",
-      "aria-label": "Toy loss curve with a narrow valley and a wide valley, and SAM's worst-loss-within-rho curve. The readout below gives the values." }, host);
-    var g = el("g", { "class": "grid" }, svg);
-    [-1, -0.5, 0].forEach(function (v) { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v) }, g); text(svg, L - 8, y(v) + 4, minus(v, 1), "tick", "end"); });
-    [-2, -1, 0, 1, 2].forEach(function (v) { text(svg, x(v), H - 8, minus(v, 0), "tick", "middle"); });
-    text(svg, W - R, H - 8, "w", "tick", "end");
-    var ptsF = [], ptsW = [];
-    for (var i = 0; i <= 300; i++) {
-      var v = X0 + (X1 - X0) * i / 300;
-      ptsF.push(x(v) + "," + y(f(v)));
-      ptsW.push(x(v) + "," + y(Math.min(Y1 + 0.2, worst(v, sam.rho))));
-    }
-    var violet = css("--violet"), ink = css("--ink"), panel = css("--panel");
-    if (sam.rho > 0) {
-      el("polygon", { points: ptsW.concat(ptsF.slice().reverse()).join(" "), fill: violet, opacity: 0.13 }, svg);
-      el("polyline", { points: ptsW.join(" "), fill: "none", stroke: violet, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
-    }
-    el("polyline", { points: ptsF.join(" "), fill: "none", stroke: ink, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
-    text(svg, x(NARROW), y(f(NARROW)) + 18, "narrow valley", "lab-2", "middle");
-    text(svg, x(WIDE), y(f(WIDE)) + 18, "wide valley", "lab-2", "middle");
-
-    // the two-step inspector at w
-    var w = sam.w, g0 = grad(w), e = sam.rho * (g0 >= 0 ? 1 : -1), g1 = grad(w + e);
-    var px = x(w), py = y(f(w)), qx = x(w + e), qy = y(f(w + e));
-    if (sam.rho > 0) el("line", { x1: px, y1: py, x2: qx, y2: qy, stroke: violet, "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
-    function arrow(dir, mag, yy, color) {
-      if (Math.abs(mag) < 0.02) return;                       // no step: the readout says so
-      var len = Math.max(18, Math.min(70, Math.abs(mag) * 45));
-      var x2 = Math.max(L + 30, Math.min(W - R - 30, px + dir * len));
-      el("line", { x1: px, y1: yy, x2: x2, y2: yy, stroke: color, "stroke-width": 2 }, svg);
-      el("path", { d: "M" + x2 + "," + yy + "l" + (-dir * 7) + ",-4.5v9z", fill: color }, svg);
-
-    }
-    arrow(-Math.sign(g0), g0, py - 34, css("--ink-2"));
-    if (sam.rho > 0) arrow(-Math.sign(g1), g1, py - 20, violet);
-    if (sam.rho > 0) el("circle", { cx: qx, cy: qy, r: 5.5, fill: panel, stroke: violet, "stroke-width": 2.2 }, svg);
-    el("circle", { cx: px, cy: py, r: 6, fill: ink, stroke: panel, "stroke-width": 2 }, svg);
-
-    // drag to move w
-    var hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent", style: "cursor: ew-resize" }, svg);
-    function setFrom(ev) {
-      var r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * W / r.width;
-      var v = X0 + (mx - L) / (W - L - R) * (X1 - X0);
-      v = Math.max(+wIn.min, Math.min(+wIn.max, Math.round(v / 0.05) * 0.05));
-      wIn.value = v; sam.w = v; updateSam();
-    }
-    hit.addEventListener("pointerdown", function (ev) { hit.setPointerCapture(ev.pointerId); setFrom(ev); });
-    hit.addEventListener("pointermove", function (ev) { if (hit.hasPointerCapture(ev.pointerId)) setFrom(ev); });
-  }
-
-  function word(v) { return Math.abs(v) < 0.02 ? "stay put" : v < 0 ? "push right" : "push left"; }
-  function updateSam() {
-    $("#rhoout").textContent = sam.rho.toFixed(2);
-    $("#wout").textContent = minus(sam.w, 2);
-    $("#s-narrow").textContent = minus(f(NARROW), 2);
-    $("#s-wide").textContent = minus(f(WIDE), 2);
-    var wn = worst(NARROW, sam.rho), ww = worst(WIDE, sam.rho);
-    $("#s-narrow-s").textContent = "worst within ρ: " + minus(wn, 2);
-    $("#s-wide-s").textContent = "worst within ρ: " + minus(ww, 2);
-    var g0 = grad(sam.w), e = sam.rho * (g0 >= 0 ? 1 : -1), g1 = grad(sam.w + e);
-    var s = "Plain gradient descent would " + word(g0) + ". ";
-    if (sam.rho === 0) s += "With ρ = 0, SAM is the same as plain descent.";
-    else {
-      s += "SAM looks at w + e = " + minus(sam.w + e, 2) + " and would " + word(g1) + ".";
-      if (word(g0) !== word(g1)) s += " They disagree: within ρ there is a steep wall.";
-    }
-    s += " By loss alone the narrow valley wins; by the worst loss within ρ, the " + (wn <= ww ? "narrow" : "wide") + " valley wins.";
-    $("#s-step").textContent = s;
-    drawSam();
-  }
-  rhoIn.addEventListener("input", function () { sam.rho = +rhoIn.value; updateSam(); });
-  wIn.addEventListener("input", function () { sam.w = +wIn.value; updateSam(); });
-
-  /* ---------------- CORAL toy ---------------- */
-  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-  var rand = rng(20240527);
-  function normal() { var u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-  var DOM = [
-    { name: "Art painting", color: "--art", shape: "circle", mu: [-1.3, 0.9], A: [[0.85, 0.35], [0.0, 0.38]] },
-    { name: "Cartoon", color: "--cartoon", shape: "square", mu: [1.3, 1.0], A: [[0.35, 0.0], [0.25, 0.9]] },
-    { name: "Photo", color: "--photo", shape: "triangle", mu: [0.2, -1.2], A: [[0.6, -0.3], [0.0, 0.55]] }
-  ];
-  var SHARED = { mu: [0.07, 0.23], A: [[0.6, 0.02], [0.08, 0.6]] };
-  DOM.forEach(function (d) { d.z = []; for (var i = 0; i < 40; i++) d.z.push([normal(), normal()]); });
-  var alignIn = $("#align");
-
-  function featurize(d, t) {
-    var mu = [d.mu[0] + t * (SHARED.mu[0] - d.mu[0]), d.mu[1] + t * (SHARED.mu[1] - d.mu[1])];
-    var A = [[0, 0], [0, 0]];
-    for (var i = 0; i < 2; i++) for (var j = 0; j < 2; j++) A[i][j] = d.A[i][j] + t * (SHARED.A[i][j] - d.A[i][j]);
-    return d.z.map(function (z) { return [mu[0] + A[0][0] * z[0] + A[0][1] * z[1], mu[1] + A[1][0] * z[0] + A[1][1] * z[1]]; });
-  }
-  function stats(P) {                     // mean and sample covariance (n - 1), as in AbstractMMD.mmd
-    var n = P.length, m = [0, 0];
-    P.forEach(function (p) { m[0] += p[0] / n; m[1] += p[1] / n; });
-    var c = [[0, 0], [0, 0]];
-    P.forEach(function (p) { var a = p[0] - m[0], b = p[1] - m[1]; c[0][0] += a * a; c[0][1] += a * b; c[1][1] += b * b; });
-    c[0][0] /= n - 1; c[0][1] /= n - 1; c[1][1] /= n - 1; c[1][0] = c[0][1];
-    return { m: m, c: c };
-  }
-  function coral(s, u) {                  // mean((mean_x - mean_y)^2) + mean((cov_x - cov_y)^2)
-    var md = (Math.pow(s.m[0] - u.m[0], 2) + Math.pow(s.m[1] - u.m[1], 2)) / 2, cd = 0;
-    for (var i = 0; i < 2; i++) for (var j = 0; j < 2; j++) cd += Math.pow(s.c[i][j] - u.c[i][j], 2) / 4;
-    return md + cd;
-  }
-  function penalty(t) {
-    var S = DOM.map(function (d) { return stats(featurize(d, t)); });
-    return (coral(S[0], S[1]) + coral(S[0], S[2]) + coral(S[1], S[2])) / 3;
-  }
-  var P0 = penalty(0);
-
-  function drawCoral() {
-    var host = $("#coralplot"); host.innerHTML = "";
-    var t = +alignIn.value / 100;
-    var W = Math.max(280, host.clientWidth), X0 = -3.4, X1 = 3.2, Y0 = -2.6, Y1 = 2.8;
-    var H = Math.round(Math.min(420, W * (Y1 - Y0) / (X1 - X0)));
-    var pad = 8, sx = (W - 2 * pad) / (X1 - X0), sy = (H - 2 * pad) / (Y1 - Y0);
-    var x = function (v) { return pad + (v - X0) * sx; }, y = function (v) { return pad + (Y1 - v) * sy; };
-    var svg = el("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img",
-      "aria-label": "Three clouds of toy features, one per training domain, with covariance ellipses. The CORAL penalty readout gives how far apart they are." }, host);
-    var g = el("g", { "class": "grid" }, svg);
-    [-2, -1, 0, 1, 2].forEach(function (v) { el("line", { x1: x(v), x2: x(v), y1: pad, y2: H - pad }, g); el("line", { x1: pad, x2: W - pad, y1: y(v), y2: y(v) }, g); });
-    var panel = css("--panel");
-    DOM.forEach(function (d) {
-      var P = featurize(d, t), s = stats(P), col = css(d.color);
-      var a = s.c[0][0], b = s.c[0][1], c = s.c[1][1], h = Math.sqrt(Math.pow((a - c) / 2, 2) + b * b);
-      var l1 = (a + c) / 2 + h, l2 = (a + c) / 2 - h, th = 0.5 * Math.atan2(2 * b, a - c), ring = [];
-      for (var k = 0; k <= 64; k++) {
-        var u = 2 * Math.PI * k / 64, ex = 2 * Math.sqrt(l1) * Math.cos(u), ey = 2 * Math.sqrt(Math.max(l2, 0)) * Math.sin(u);
-        ring.push(x(s.m[0] + ex * Math.cos(th) - ey * Math.sin(th)) + "," + y(s.m[1] + ex * Math.sin(th) + ey * Math.cos(th)));
-      }
-      el("polygon", { points: ring.join(" "), fill: col, "fill-opacity": 0.08, stroke: col, "stroke-width": 2 }, svg);
-      P.forEach(function (p) {
-        var cx = x(p[0]), cy = y(p[1]), attrs = { fill: col, stroke: panel, "stroke-width": 1 };
-        if (d.shape === "circle") { attrs.cx = cx; attrs.cy = cy; attrs.r = 4; el("circle", attrs, svg); }
-        else if (d.shape === "square") { attrs.x = cx - 3.6; attrs.y = cy - 3.6; attrs.width = 7.2; attrs.height = 7.2; el("rect", attrs, svg); }
-        else { attrs.points = cx + "," + (cy - 5) + " " + (cx + 4.6) + "," + (cy + 3.6) + " " + (cx - 4.6) + "," + (cy + 3.6); el("polygon", attrs, svg); }
-      });
-    });
-  }
-  function updateCoral() {
-    var t = +alignIn.value / 100, p = penalty(t);
-    $("#alignout").textContent = alignIn.value + "%";
-    $("#c-pen").textContent = p.toFixed(3);
-    $("#c-pen-s").textContent = t === 0 ? "mean over the 3 pairs of domains" : "mean over the 3 pairs; " + P0.toFixed(3) + " before any pull";
-    drawCoral();
-  }
-  alignIn.addEventListener("input", updateCoral);
-
-  /* ---------------- run ledger ---------------- */
-  var R = window.DCSAM_RUNS, LABEL = { DCSAM: "DC-SAM" };
-  function meanStd(v) {
-    var n = v.length, m = v.reduce(function (a, b) { return a + b; }, 0) / n;
-    if (n < 2) return m.toFixed(1);
-    var sd = Math.sqrt(v.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (n - 1));
-    return m.toFixed(1) + " ± " + sd.toFixed(1);
-  }
-  function drawLedger() {
-    var host = $("#ledger"), done = 0, total = 0, html = "";
-    Object.keys(R.datasets).forEach(function (ds) {
-      var envs = R.datasets[ds];
-      html += '<div class="lg"><h3>' + ds + '</h3><table><caption class="sr">' + ds + ": one cell per run, by method, held-out domain and seed</caption><thead><tr><th class=\"alg\" scope=\"col\"><span class=\"sr\">Method</span></th>";
-      envs.forEach(function (e) { html += '<th class="env" scope="colgroup" colspan="' + R.seeds.length + '"><span class="full">' + e + '</span><abbr class="short" title="' + e + '">' + e.charAt(0) + "</abbr></th>"; });
-      html += '<th class="avg" scope="col">Avg</th></tr><tr class="seeds"><th class="sub" scope="row">seed</th>';
-      envs.forEach(function () { R.seeds.forEach(function (s) { html += "<th scope=\"col\">" + s + "</th>"; }); });
-      html += "<td></td></tr></thead><tbody>";
-      R.algorithms.forEach(function (a) {
-        var name = LABEL[a] || a, perSeed = {};
-        html += "<tr" + (a === "DCSAM" ? ' class="dc"' : "") + '><th class="alg" scope="row" translate="no">' + name + "</th>";
-        envs.forEach(function (e, ei) {
-          R.seeds.forEach(function (s) {
-            total++;
-            var run = R.runs[ds + "/" + a + "_te" + ei + "_trial" + s], what = ds + ", " + name + ", " + e + " held out, seed " + s;
-            if (run) {
-              done++; (perSeed[s] = perSeed[s] || []).push(run.acc);
-              html += '<td class="done" title="' + what + ": " + run.acc.toFixed(1) + '% at the selected checkpoint">' + run.acc.toFixed(1) + "</td>";
-            } else {
-              html += '<td class="pending" title="' + what + ': not run yet"><span class="sr">not run yet</span></td>';
-            }
-          });
-        });
-        var full = Object.keys(perSeed).filter(function (s) { return perSeed[s].length === envs.length; })
-          .map(function (s) { return perSeed[s].reduce(function (x, y) { return x + y; }, 0) / envs.length; });
-        html += '<td class="mean">' + (full.length ? meanStd(full) : "–") + "</td></tr>";
-      });
-      html += "</tbody></table></div>";
-    });
-    host.innerHTML = html;
-    $("#runstatus").innerHTML = "<b>" + done + " of " + total + "</b> runs have committed logs." +
-      (done === 0 ? " The scripts and tests are in place; the sweep itself hasn’t run." : " Numbers are test-domain accuracy (%).");
-  }
-
-  /* ---------------- copy buttons ---------------- */
-  $$(".copy").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var code = b.parentNode.querySelector("pre").innerText;
-      navigator.clipboard.writeText(code).then(function () {
-        b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500);
-      }, function () { b.textContent = "Select and copy"; });
-    });
-  });
-
-  function drawAll() { updateSam(); updateCoral(); }
-  var rz, lastW = window.innerWidth;
-  window.addEventListener("resize", function () {
-    if (window.innerWidth === lastW) return;
-    lastW = window.innerWidth; clearTimeout(rz); rz = setTimeout(drawAll, 120);
-  });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { syncThemeLabel(); drawAll(); });
-  drawLedger(); drawAll();
-})();
+/* ---------- start ---------- */
+function all() { ALGS.forEach(sheet); valley(); herds(); }
+choices($("sets"), ["PACS: four picture styles", "VLCS: four photo collections"], (i) => { set = ["PACS", "VLCS"][i]; hides(i ? 2 : 3); })(0);
+mix(); if (P) { P.night(root.dataset.theme === "dark"); P.go(); place(); } theme(root.dataset.theme); document.fonts.ready.then(all); new ResizeObserver(all).observe($("valley"));
+for (const [id, f] of [["nudge", valley], ["pull", herds]]) $(id).addEventListener("input", f);
+let near = false, prev = 0; const beat = (now) => { if (!near || document.hidden || still.matches) return; clock += Math.min(0.05, (now - prev) / 1000); prev = now; valley(); herds(); requestAnimationFrame(beat); };
+const start = () => { prev = performance.now(); requestAnimationFrame(beat); }; new IntersectionObserver(([e]) => { const was = near; near = e.isIntersecting; if (near && !was) start(); }).observe(document.querySelector(".frames")); document.addEventListener("visibilitychange", () => near && !document.hidden && start());

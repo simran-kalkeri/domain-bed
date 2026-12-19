@@ -2,7 +2,7 @@
 
 **DC-SAM (Domain-Consistent Sharpness-Aware Minimization): DomainBed's CORAL objective trained with SAM, with a fair, seeded comparison against ERM, SAM and CORAL on PACS and VLCS. Result: plain SAM did best; DC-SAM came second. Built on Facebook Research's [DomainBed](https://github.com/facebookresearch/DomainBed).**
 
-**Project site: [simran-kalkeri.github.io/domain-bed](https://simran-kalkeri.github.io/domain-bed/)**. It explains the idea with two small interactive demos (SAM and CORAL), and a grid of all 96 runs with their accuracies, built from the committed logs.
+**Project site: [simran-kalkeri.github.io/domain-bed](https://simran-kalkeri.github.io/domain-bed/)**. Animals walk through four picture styles, two small demos explain SAM and CORAL, and the results of all 96 runs, built from the committed logs, are shown as sheets of stickers.
 
 Image classifiers trained on a few source domains (photos, cartoons, paintings, ...) often fail on a new, unseen domain such as sketches. Two well-known ideas attack this from different sides:
 
@@ -151,7 +151,7 @@ The upstream DomainBed results for its own algorithms are in [`domainbed/results
 
 ## Demo / Screenshots
 
-The [project site](https://simran-kalkeri.github.io/domain-bed/) has an interactive version: pick which PACS style to hold out, see how SAM scores a narrow and a wide valley on a toy loss curve, and watch the CORAL penalty shrink as three toy feature clouds are pulled together.
+The [project site](https://simran-kalkeri.github.io/domain-bed/) has an interactive version: pick which style or photo collection was hidden and see how each method did, nudge two marbles to see why SAM prefers a wide valley, and pull three herds together to see what CORAL does.
 
 How one DC-SAM training step works:
 

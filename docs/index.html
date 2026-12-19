@@ -3,232 +3,119 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DC-SAM on DomainBed: train on three styles, test on the fourth</title>
-<meta name="description" content="DC-SAM trains an image classifier with CORAL's domain-alignment penalty and SAM's flat-minimum update together, on Facebook Research's DomainBed. How it works, and a fair comparison against ERM, SAM and CORAL.">
-<meta name="theme-color" content="#ece9f1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#17121d" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>DC-SAM: a horse is a horse, however you draw it</title>
+<meta name="description" content="Image models learn from photos, then trip over sketches. This project trains four methods on three picture styles and tests them on the one they never saw: 96 runs, every log public.">
+<meta name="theme-color" content="#d4146f">
+<link rel="icon" href="assets/favicon.svg?v=24" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Instrument+Sans:wght@400..700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=1">
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Albert+Sans:wght@400..800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=24">
 <script>
-  (function () { var t = localStorage.getItem("dcsam-theme"); if (t) document.documentElement.setAttribute("data-theme", t); })();
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("dcsam-theme"); } catch (e) {}
+    if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  })();
 </script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#results">Skip to the results</a>
 
-<header class="top">
-  <a class="brand" href="#hero" aria-label="DC-SAM on DomainBed, back to top">
-    <svg class="mark" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="1" width="9" height="9" rx="1.5"/><rect x="12" y="1" width="9" height="9" rx="1.5"/><rect x="1" y="12" width="9" height="9" rx="1.5"/><rect class="on" x="12" y="12" width="9" height="9" rx="1.5"/></svg>
-    <span translate="no">DC-SAM</span>
-  </a>
-  <nav aria-label="Sections">
-    <a href="#idea">Idea</a>
-    <a href="#sam">SAM</a>
-    <a href="#coral">CORAL</a>
-    <a href="#runs">Runs</a>
-    <a href="#reproduce">Run it</a>
-  </nav>
-  <div class="tools">
-    <button id="theme" class="icon" type="button" aria-label="Switch to dark theme">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
-    </button>
-    <a class="icon" href="https://github.com/simran-kalkeri/domain-bed" aria-label="Source code on GitHub">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
-    </a>
-  </div>
-</header>
-
-<main id="main">
-
-<section id="hero" class="hero">
-  <div class="wrap">
-    <h1>Train on three styles. Test on the&nbsp;fourth.</h1>
-    <div class="hero-text">
-      <p class="lede">An image classifier that learned from paintings, cartoons and photos often stumbles on its first sketch. <b translate="no">DC-SAM</b> trains with two known remedies at once: <a href="#coral">CORAL</a>, which makes the training domains look alike to the network, and <a href="#sam">SAM</a>, which steers it to flat, forgiving minima. It is built on Facebook Research’s <a href="https://github.com/facebookresearch/DomainBed" translate="no">DomainBed</a>.</p>
-      <p class="byline">Simran Kalkeri, with a teammate. In the comparison against ERM, SAM and CORAL (96 runs, 3 seeds), plain SAM scored best on both datasets and DC-SAM came second. <a href="#runs">See every run</a>.</p>
-    </div>
-
-    <div class="gallery" id="gallery" role="group" aria-label="The PACS dataset’s four styles. Choose the one to hold out for testing.">
-      <!-- frames are filled in by app.js; this fallback keeps the labels without JavaScript -->
-      <button class="frame" type="button" data-env="0" aria-pressed="false"><span class="canvas" data-style="art"></span><span class="plaque"><b>Art painting</b><span class="role">train</span></span></button>
-      <button class="frame" type="button" data-env="1" aria-pressed="false"><span class="canvas" data-style="cartoon"></span><span class="plaque"><b>Cartoon</b><span class="role">train</span></span></button>
-      <button class="frame" type="button" data-env="2" aria-pressed="false"><span class="canvas" data-style="photo"></span><span class="plaque"><b>Photo</b><span class="role">train</span></span></button>
-      <button class="frame" type="button" data-env="3" aria-pressed="true"><span class="canvas" data-style="sketch"></span><span class="plaque"><b>Sketch</b><span class="role">held out</span></span></button>
-    </div>
-    <div class="gallery-foot">
-      <p id="heldtext" aria-live="polite">Training sees art paintings, cartoons and photos. Sketches are held out until the test.</p>
-      <pre class="cmdline" translate="no"><span class="p">$</span> python -m domainbed.scripts.train --dataset PACS --algorithm DCSAM <span class="hl">--test_envs <span id="envnum">3</span></span></pre>
-      <p class="note">Pick a style above to hold it out. Each of the four takes a turn; that is DomainBed’s leave-one-domain-out test. The pictures are drawn for this page, not taken from PACS.</p>
+<main>
+<section class="hero" id="top">
+  <header class="bar">
+    <a class="brand" href="#top" translate="no">DC-SAM</a>
+    <nav aria-label="Sections">
+      <a class="far" href="#results">Results</a>
+      <a class="far" href="#ideas">Two ideas</a>
+      <a class="far" href="#run">Run it</a>
+      <a href="https://github.com/simran-kalkeri/domain-bed">GitHub</a>
+      <button id="theme" type="button"><i></i></button>
+    </nav>
+  </header>
+  <div class="pitch">
+    <h1>A horse is a horse, however you draw it</h1>
+    <div>
+      <p>People know that. Image models don’t. I trained four methods on three picture styles, then tested each one on the style it never saw.</p>
+      <a class="btn" href="#results">See which one coped best</a>
     </div>
   </div>
+  <canvas id="parade" role="img" aria-label="A horse, a giraffe, an elephant and a dog walk across four worlds: a photo, a painting, a cartoon and a pencil sketch. Each animal is redrawn in the style of the world it is in."></canvas>
+  <ul class="names" aria-hidden="true"><li>Photo</li><li>Painting</li><li>Cartoon</li><li>Sketch</li></ul>
+  <div class="seams" id="seams"></div>
 </section>
 
-<section id="idea" class="band">
-  <div class="wrap">
-    <h2>Two fixes, from two directions</h2>
-    <p class="intro">One fix changes what the network is penalised for. The other changes how each training step moves the weights. Crossing them gives four methods, and the comparison trains all four under the same settings so any gain can be traced to its source.</p>
-
-    <div class="grid2" role="table" aria-label="The four methods as a two by two: loss by update rule">
-      <div role="row" class="g-head">
-        <span role="columnheader" class="corner"></span>
-        <span role="columnheader">Plain update <small>Adam</small></span>
-        <span role="columnheader">Sharpness-aware update <small>SAM, with Adam inside</small></span>
-      </div>
-      <div role="row" class="g-row">
-        <span role="rowheader">Cross-entropy</span>
-        <div role="cell" class="g-cell">
-          <h3 translate="no">ERM</h3>
-          <span class="upd">Adam update</span>
-          <p>The baseline. Pool the training images and minimise the classification loss.</p>
-          <code translate="no">class ERM</code>
-        </div>
-        <div role="cell" class="g-cell">
-          <h3 translate="no">SAM</h3>
-          <span class="upd">SAM update</span>
-          <p>Same loss, but each step first looks for the worst nearby weights and descends from there.</p>
-          <code translate="no">class SAM</code>
-        </div>
-      </div>
-      <div role="row" class="g-row">
-        <span role="rowheader">Cross-entropy + CORAL</span>
-        <div role="cell" class="g-cell">
-          <h3 translate="no">CORAL</h3>
-          <span class="upd">Adam update</span>
-          <p>Adds a penalty when the domains’ feature means and covariances differ.</p>
-          <code translate="no">class CORAL</code>
-        </div>
-        <div role="cell" class="g-cell star">
-          <h3 translate="no">DC-SAM</h3>
-          <span class="upd">SAM update</span>
-          <p>CORAL’s loss, minimised with SAM’s two-step update. The alignment penalty is also measured at the perturbed weights.</p>
-          <code translate="no">class DCSAM</code>
-        </div>
-      </div>
-    </div>
-    <p class="source">All four live in <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/domainbed/algorithms.py" translate="no">domainbed/algorithms.py</a>; the SAM optimizer is <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/domainbed/sam.py" translate="no">domainbed/sam.py</a>.</p>
+<section class="results" id="results">
+  <div class="top">
+    <h2>Hide one style, then test on it</h2>
+    <p>Each sheet is 100 test pictures. Bright stickers are the ones that method named correctly. On average, plain SAM came first and DC-SAM, my mix of SAM and CORAL, came second.</p>
   </div>
+  <div class="picks">
+    <div class="pick" id="sets" role="radiogroup" aria-label="Picture set"></div>
+    <div class="pick" id="hides" role="radiogroup" aria-label="Hidden style"></div>
+  </div>
+  <div class="sheets" id="sheets"></div>
+  <p class="note" id="note" aria-live="polite"></p>
 </section>
 
-<section id="sam" class="band">
-  <div class="wrap split">
-    <div class="split-text">
-      <h2>SAM distrusts narrow valleys</h2>
-      <p>A narrow valley in the loss can be the lowest point and still be a bad place to stop: shift the data a little, as a new domain does, and the loss shoots up. SAM scores each point by the worst loss within a radius <i>ρ</i> of it, so narrow valleys lose their appeal.</p>
-      <p>Each step does that in two passes. <b>Step 1</b> moves the weights uphill by <i>ρ</i>, to <i>w + e</i>. <b>Step 2</b> takes the gradient there and applies it back at <i>w</i>.</p>
-      <div class="controls">
-        <label class="slider" for="rho"><span>Radius <i>ρ</i></span><input id="rho" type="range" min="0" max="0.5" step="0.05" value="0.25"><output id="rhoout" for="rho">0.25</output></label>
-        <label class="slider" for="wpos"><span>Weights <i>w</i></span><input id="wpos" type="range" min="-1.9" max="2.5" step="0.05" value="-0.9"><output id="wout" for="wpos">−0.90</output></label>
-      </div>
-    </div>
-    <figure class="plot">
-      <div class="legend"><span><i class="ln"></i>Loss</span><span><i class="ln worst"></i>Worst loss within <i>ρ</i></span><span><i class="dot"></i><i>w</i></span><span><i class="dot open"></i><i>w + e</i></span><span><i class="arr"></i>gradient step</span><span><i class="arr sam"></i>SAM step</span></div>
-      <div id="samplot" class="viz"></div>
-      <div class="tiles" aria-live="polite">
-        <div class="tile"><span class="k">Narrow valley</span><span class="v" id="s-narrow">−0.87</span><span class="s" id="s-narrow-s">worst within ρ: 0.12</span></div>
-        <div class="tile"><span class="k">Wide valley</span><span class="v" id="s-wide">−0.73</span><span class="s" id="s-wide-s">worst within ρ: −0.68</span></div>
-        <div class="tile wide"><span class="k">At <i>w</i></span><span class="s" id="s-step">Plain gradient descent and SAM both push right.</span></div>
-      </div>
-      <figcaption>A one-weight toy, computed in your browser with the two steps of <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/domainbed/sam.py" translate="no">sam.py</a> (plain gradient steps here, Adam in the real code). A ResNet-18 has 11 million weights and the comparison uses <i>ρ</i> = 0.05 in those units.</figcaption>
+<section class="ideas" id="ideas">
+  <canvas class="back" id="swirl" width="1440" height="1100" aria-hidden="true"></canvas>
+  <h2>Two ways to toughen a model up</h2>
+  <div class="frames">
+    <figure>
+      <canvas id="valley" role="img" aria-label="Two marbles, one in a narrow valley and one in a wide valley. The same nudge throws the first one much higher."></canvas>
+      <figcaption>
+        <h3>SAM: stand in the wide valley</h3>
+        <p>Training rolls a model downhill. SAM gives it a nudge and prefers places where the nudge barely matters.</p>
+        <label>Nudge <input type="range" id="nudge" min="0" max="100" value="60"></label>
+      </figcaption>
+    </figure>
+    <figure>
+      <canvas id="herds" role="img" aria-label="Three herds of animals in three styles, drawn together until they overlap."></canvas>
+      <figcaption>
+        <h3>CORAL: make the herds match</h3>
+        <p>To a model, each style is its own herd. CORAL pulls the herds together until their centres and spreads match.</p>
+        <label>Pull together <input type="range" id="pull" min="0" max="100" value="25"></label>
+      </figcaption>
     </figure>
   </div>
-</section>
-
-<section id="coral" class="band">
-  <div class="wrap split flip">
-    <div class="split-text">
-      <h2>CORAL makes the domains look alike</h2>
-      <p>The network turns every image into a feature vector. If paintings, cartoons and photos land in different regions with different spreads, the classifier learns rules that only fit those regions.</p>
-      <p>CORAL compares each pair of training domains: the squared gap between their feature means plus the squared gap between their covariance matrices. That number is added to the loss, so training pulls the clouds together.</p>
-      <div class="controls">
-        <label class="slider" for="align"><span>Training’s pull</span><input id="align" type="range" min="0" max="100" step="5" value="0"><output id="alignout" for="align">0%</output></label>
-      </div>
-      <div class="tiles" aria-live="polite">
-        <div class="tile"><span class="k">CORAL penalty</span><span class="v" id="c-pen">–</span><span class="s" id="c-pen-s">mean over the 3 pairs</span></div>
-      </div>
+  <div class="mix">
+    <div class="switches" role="group" aria-label="Which ideas to use">
+      <button type="button" class="switch" id="sw-sam" aria-pressed="true"><i></i>SAM</button>
+      <button type="button" class="switch" id="sw-coral" aria-pressed="true"><i></i>CORAL</button>
     </div>
-    <figure class="plot">
-      <div class="legend"><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="var(--art)"/></svg>Art painting</span><span><svg width="12" height="12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" fill="var(--cartoon)"/></svg>Cartoon</span><span><svg width="12" height="12" aria-hidden="true"><polygon points="6,1 11,10.5 1,10.5" fill="var(--photo)"/></svg>Photo</span><span>Sketch is held out, so it isn’t in the penalty</span></div>
-      <div id="coralplot" class="viz"></div>
-      <figcaption>Two-dimensional toy features, 40 per domain, with each cloud’s two-standard-deviation ellipse. The penalty is computed from these points with the same formula as <code translate="no">AbstractMMD.mmd</code> in <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/domainbed/algorithms.py" translate="no">algorithms.py</a>. Real ResNet-18 features have 512 dimensions, and the network moves them, not a slider.</figcaption>
-    </figure>
+    <p id="mixed" aria-live="polite"></p>
+    <div class="bars" id="bars"></div>
   </div>
 </section>
 
-<section id="dcsam" class="band ink">
-  <div class="wrap">
-    <h2>DC-SAM: one loss, one sharpness-aware step</h2>
-    <div class="formula" translate="no">
-      <p><span class="t">L(w)</span> = <span class="t">mean<sub>d</sub> CE<sub>d</sub>(w)</span> + <span class="t g">mmd_gamma</span> · <span class="t">mean<sub>d&lt;d′</sub> CORAL(φ<sub>d</sub>(w), φ<sub>d′</sub>(w))</span></p>
-      <p><span class="n">1</span> <span class="t">e = ρ · ∇L(w) / ‖∇L(w)‖</span><span class="c">move to the sharpest nearby point</span></p>
-      <p><span class="n">2</span> <span class="t">w ← AdamStep(w, ∇L(w + e))</span><span class="c">use the gradient there, applied at w</span></p>
-    </div>
-    <div class="facts">
-      <div><h3>Two dials, two baselines</h3><p>With <code translate="no">mmd_gamma = 0</code> DC-SAM is SAM; with <code translate="no">rho = 0</code> it is CORAL. The tests check both.</p></div>
-      <div><h3>Same settings as ERM</h3><p>Batch of 32 images per domain, Adam at 5e-5, ResNet-18. Only the loss and the update rule change.</p></div>
-      <div><h3>Twice the work per step</h3><p>Two forward and backward passes, like SAM: 0.22 seconds per step against 0.13 for CORAL in the comparison, about 1.7 times as long. The comparison is at equal steps.</p></div>
-    </div>
-<pre class="code" translate="no"><span class="c"># DCSAM.update in domainbed/algorithms.py</span>
-<span class="k">def</span> update(self, minibatches, unlabeled=None):
-    <span class="k">return</span> sam_update(self.optimizer, <span class="k">lambda</span>: self._loss(minibatches))
-
-<span class="c"># sam_update: the two passes</span>
-loss, stats = loss_fn()           <span class="c"># CE + mmd_gamma * CORAL at w</span>
-loss.backward()
-optimizer.first_step()            <span class="c"># w -> w + e</span>
-loss_fn()[0].backward()           <span class="c"># the same loss at w + e</span>
-optimizer.second_step()           <span class="c"># back to w, Adam step</span></pre>
-    <p class="source">Tests: <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/domainbed/test/test_sam_dcsam.py" translate="no">domainbed/test/test_sam_dcsam.py</a> (CPU, a few seconds).</p>
+<section class="run" id="run">
+  <canvas class="back" id="pencil" width="1440" height="620" aria-hidden="true"></canvas>
+  <div>
+    <h2>Run all 96 yourself</h2>
+    <p>Two picture sets, four methods, four hidden styles, three tries each. Every log is <a href="https://github.com/simran-kalkeri/domain-bed/tree/main/results">in the repo</a>, and the numbers here are built from them.</p>
+    <p>You need a Linux machine with an NVIDIA GPU. The script fetches the pictures, trains everything and writes the tables.</p>
+  </div>
+  <div class="cmd">
+<pre id="cmd" translate="no">git clone https://github.com/simran-kalkeri/domain-bed.git
+cd domain-bed
+pip install torch torchvision
+pip install -r domainbed/requirements.txt
+bash scripts/run_full_sweep.sh</pre>
+    <button type="button" class="btn small" id="copy">Copy</button>
   </div>
 </section>
-
-<section id="runs" class="band">
-  <div class="wrap">
-    <h2>The comparison, run by run</h2>
-    <p class="intro" id="runintro">96 training runs: 2 datasets, 4 methods, each of the 4 domains held out once, 3 seeds each. A square fills in only when that run’s log is committed to the repository.</p>
-    <p class="status" id="runstatus" aria-live="polite"><b>96 of 96</b> runs have committed logs.</p>
-    <div id="ledger" class="ledger"></div>
-    <p class="source">Built by <a href="https://github.com/simran-kalkeri/domain-bed/blob/main/scripts/build_site_data.py" translate="no">scripts/build_site_data.py</a> from <code translate="no">results/&lt;dataset&gt;/&lt;run&gt;/results.jsonl</code>. Each number is test-domain accuracy at the checkpoint chosen by training-domain validation, the same rule as <code translate="no">results_table.py</code>.</p>
-
-    <dl class="protocol">
-      <div><dt>Datasets</dt><dd>PACS (art painting, cartoon, photo, sketch) and VLCS (Caltech101, LabelMe, SUN09, VOC2007)</dd></div>
-      <div><dt>Backbone</dt><dd>ImageNet-pretrained ResNet-18</dd></div>
-      <div><dt>Optimizer</dt><dd>Adam, learning rate 5e-5, no weight decay; <i>ρ</i> = 0.05, <code translate="no">mmd_gamma</code> = 1</dd></div>
-      <div><dt>Training</dt><dd>5,000 steps, a checkpoint every 500</dd></div>
-      <div><dt>Model choice</dt><dd>The checkpoint that scores best on a held-out 20% of the <em>training</em> domains. The test domain is never used to choose.</dd></div>
-      <div><dt>Reported</dt><dd>Test-domain accuracy, mean ± standard deviation over the 3 seeds</dd></div>
-    </dl>
-  </div>
-</section>
-
-<section id="reproduce" class="band">
-  <div class="wrap">
-    <h2>Run it yourself</h2>
-    <div class="cmds">
-      <div class="cmd"><h3>The whole comparison on a GPU server</h3><p>Downloads PACS and VLCS, trains all 96 runs, writes <code translate="no">results/</code> and the tables. Re-running skips finished runs.</p><pre translate="no">bash scripts/run_full_sweep.sh</pre><button class="copy" type="button">Copy</button></div>
-      <div class="cmd"><h3>One DC-SAM model</h3><p>Sketch held out, the same settings as the comparison.</p><pre translate="no">python -m domainbed.scripts.train --data_dir ./data --dataset PACS \
-  --algorithm DCSAM --test_envs 3 --steps 5000 \
-  --hparams '{"resnet18": true, "resnet50_augmix": false, "batch_size": 32}'</pre><button class="copy" type="button">Copy</button></div>
-      <div class="cmd"><h3>The tests</h3><p>SAM optimizer, CORAL distance, and all four methods on a fake batch.</p><pre translate="no">python -m unittest domainbed.test.test_sam_dcsam</pre><button class="copy" type="button">Copy</button></div>
-      <div class="cmd"><h3>Refresh this page’s run grid</h3><p>After committing new logs under <code translate="no">results/</code>.</p><pre translate="no">python scripts/build_site_data.py</pre><button class="copy" type="button">Copy</button></div>
-    </div>
-  </div>
-</section>
-
 </main>
 
 <footer>
-  <div class="wrap">
-    <p>Built on <a href="https://github.com/facebookresearch/DomainBed" translate="no">DomainBed</a> by Facebook Research (Gulrajani and Lopez-Paz, <a href="https://arxiv.org/abs/2007.01434">In Search of Lost Domain Generalization</a>, ICLR 2021), MIT licence. Everything except SAM, DC-SAM and the comparison scripts comes from DomainBed and its contributors.</p>
-    <p>SAM: Foret et al., <a href="https://arxiv.org/abs/2010.01412">arXiv:2010.01412</a>. Deep CORAL: Sun and Saenko, <a href="https://arxiv.org/abs/1607.01719">arXiv:1607.01719</a>.</p>
-    <p><a href="https://github.com/simran-kalkeri">Simran Kalkeri</a>, with a teammate; see the <a href="https://github.com/simran-kalkeri/domain-bed/graphs/contributors">contributors</a>.</p>
-  </div>
+  <canvas class="back" id="meadow" width="1440" height="260" aria-hidden="true"></canvas>
+  <p>By Simran Kalkeri. Built on <a href="https://github.com/facebookresearch/DomainBed">DomainBed</a> by Facebook Research.</p>
+  <p>Picture sets: PACS and VLCS</p>
 </footer>
 
-<div id="tip" class="tip" role="status"></div>
-<script src="assets/runs.js?v=1"></script>
-<script src="assets/app.js?v=1"></script>
+<script src="assets/runs.js?v=24"></script>
+<script type="module" src="assets/app.js?v=24"></script>
 </body>
 </html>
